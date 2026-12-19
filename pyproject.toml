@@ -47,6 +47,15 @@ dependencies = [
     "CherryPy>=18",
     "pycurl>=7.45",
     "bottle>=0.13",
+    # jaraco-text is capped for two reasons:
+    # - >=4.2 adds an unconditional typer-slim dependency, pulling the
+    #   whole typer -> pydantic -> rich -> pygments chain (~12 packages)
+    #   for jaraco.text's CLI, which Shinken never uses;
+    # - 4.1.0 breaks scheduled downtime end_time computations on
+    #   Python 3.12 (test_maintenance_check/test_maintenance_period
+    #   fail; 4.0.0 and 4.3.0 are fine). The EL targets run 3.12.
+    # 4.0.x keeps the dependency tree, and the embedded footprint, minimal.
+    "jaraco-text<4.1",
 ]
 
 [project.optional-dependencies]
