@@ -1,5 +1,7 @@
 
 
+import unittest
+
 from shinken_test import ShinkenTest
 
 
@@ -17,3 +19,7 @@ class TestConfig(ShinkenTest):
         self.setup_with_file('etc/bad_host_use_undefined_template.cfg')
         self.assertIn("Host 'bla' use/inherit from an unknown template ('undefined') ! Imported from: etc/bad_host_use_undefined_template.cfg:2",
                       self.conf.hosts.configuration_warnings)
+
+
+if __name__ == '__main__':
+    unittest.main()
