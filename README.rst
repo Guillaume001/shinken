@@ -10,7 +10,7 @@ their monitoring system that is designed to scale to large environments.
 
 Shinken is backwards-compatible with the Nagios configuration standard
 and plugins. It runs on GNU/Linux; the supported build targets are
-AlmaLinux 8/9/10 and Debian 12/13.
+AlmaLinux 8/9/10 and Debian 13.
 
 Requirements
 ============
@@ -42,7 +42,7 @@ Installing Shinken
 Packages
 --------
 
-Self-contained **deb** (Debian 12/13) and **rpm** (AlmaLinux 8/9/10)
+Self-contained **deb** (Debian 13) and **rpm** (AlmaLinux 8/9/10)
 packages are built by GitHub Actions (``.github/workflows/ci.yml``)
 and available as workflow artifacts. They bundle their own CPython 3.12 runtime and
 the dependencies pinned in ``uv.lock``, so they do not depend on the

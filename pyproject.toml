@@ -1,5 +1,5 @@
 # Shinken build configuration.
-# Build targets: AlmaLinux 8/9/10, Debian 11/12/13. Python 3.12+ is
+# Build targets: AlmaLinux 8/9/10, Debian 13. Python 3.12+ is
 # required: 3.12 is the common denominator on the EL targets (AppStream
 # on 8.10/9, platform Python on 10); on Debian it is installed
 # alongside the system Python (uv, python-build-standalone).

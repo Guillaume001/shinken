@@ -120,7 +120,7 @@ pull request:
   ``test:py313`` and ``test:py314`` jobs), with dependencies installed
   from ``uv.lock``
   (``uv sync --locked``: pinned versions, verified hashes);
-* the **deb packages on Debian 12/13** and the **rpm packages on
+* the **deb package on Debian 13** and the **rpm packages on
   AlmaLinux 8/9/10**, each followed by an install smoke test on the
   target distribution (package installation + arbiter configuration
   pre-flight check).
