@@ -6,7 +6,7 @@
 # Debian rules (packaging/debian/rules) so both package families share
 # exactly the same content:
 #
-#   <buildroot>/usr/lib/shinken/python/   bundled CPython 3.13 runtime
+#   <buildroot>/usr/lib/shinken/python/   bundled CPython 3.12 runtime
 #                                        (python-build-standalone, via uv)
 #                                        with shinken and its locked
 #                                        dependencies installed into it
@@ -20,11 +20,14 @@
 #   <buildroot>/var/lib/shinken/          work directory
 #   <buildroot>/var/log/shinken/          log directory
 #
-# Rationale for bundling a Python runtime: no supported target ships
-# Python >= 3.13 in its repositories (AlmaLinux 8/9/10, Debian 11/12,
-# only Debian 13 does), so depending on a system Python would make the
-# packages uninstallable on most targets. The bundled runtime is the
-# uv-managed python-build-standalone CPython, which is relocatable.
+# Rationale for bundling a Python runtime: the project requires
+# Python >= 3.12, which no supported target ships in its repositories
+# as a single common version (AlmaLinux has 3.12 in AppStream on
+# 8.10/9 and as platform Python on 10, but Debian 11/12 ship 3.9/3.11),
+# so depending on a system Python would make the packages uninstallable
+# on most targets or require per-target variants. The bundled runtime
+# is the uv-managed python-build-standalone CPython, which is
+# relocatable.
 #
 # The runtime is installed at its final path *inside the build root*
 # and the absolute references it contains (script shebangs) are
@@ -58,7 +61,7 @@ BUILDROOT=""
 UNITDIR="/usr/lib/systemd/system"
 PREFIX="/usr/lib/shinken"
 EXPECT_VERSION=""
-PYTHON_VERSION="3.13"
+PYTHON_VERSION="3.12"
 
 while [ $# -gt 0 ]; do
     case "$1" in

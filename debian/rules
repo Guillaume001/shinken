@@ -40,5 +40,8 @@ override_dh_makeshlibs:
 
 override_dh_strip:
 	# The bundled runtime is prebuilt: no debug symbols to extract,
-	# do not emit an automatic dbgsym package.
-	dh_strip --no-automatic-dbgsym
+	# do not emit an automatic dbgsym package. And do NOT strip the
+	# bundled binaries: strip corrupts python-build-standalone ELF
+	# objects (observed: ".dynstr section not in segment" then
+	# "no version information available" at runtime).
+	dh_strip -Xusr/lib/shinken --no-automatic-dbgsym

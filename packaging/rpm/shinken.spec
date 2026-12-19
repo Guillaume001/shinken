@@ -20,6 +20,15 @@
 # Python wheels are prebuilt, so there is no debuginfo to produce.
 %global debug_package %{nil}
 
+# Do not run the brp post-processing scripts (__os_install_post chains
+# brp-strip, brp-python-bytecompile, ... depending on the distro).
+# stripping CORRUPTS python-build-standalone ELF objects (observed:
+# ".dynstr section not in segment", then "no version information
+# available" at runtime), and bytecompilation would add .pyc files the
+# deb package does not have. The package contains no self-compiled
+# binary, so there is nothing legitimate left to post-process.
+%global __os_install_post %{nil}
+
 # Do not rely on distro-overridden directory macros (_sysconfdir,
 # _sharedstatedir, _localstatedir have different defaults depending on
 # the distro/rpm config): use explicit FHS paths below. _unitdir comes
@@ -109,7 +118,7 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 %dir /var/log/shinken
 
 %changelog
-* Fri Dec 19 2025 Shinken Developers <shinken-devel@lists.sourceforge.net> - 3.0.0~rc1-1
+* Sat Dec 19 2026 Shinken Developers <shinken-devel@lists.sourceforge.net> - 3.0.0~rc1-1
 - Initial packaged release: self-contained CPython 3.13 runtime,
   dependencies pinned and hash-verified from uv.lock, systemd units,
   tmpfiles.d and logrotate configuration.
