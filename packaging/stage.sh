@@ -173,10 +173,13 @@ fi
 
 # --- 7. /usr/bin symlinks ----------------------------------------------------
 
+# Relative symlinks: they keep working whatever the final prefix is and
+# avoid the rpm "absolute symlink" check-files warning.
 mkdir -p "$BUILDROOT/usr/bin"
 for name in shinken shinken-arbiter shinken-broker shinken-discovery \
             shinken-poller shinken-reactionner shinken-receiver shinken-scheduler; do
-    ln -sf "$PREFIX/python/bin/$name" "$BUILDROOT/usr/bin/$name"
+    target=$(realpath -m --relative-to="$BUILDROOT/usr/bin" "$BUILDROOT$PREFIX/python/bin/$name")
+    ln -sf "$target" "$BUILDROOT/usr/bin/$name"
 done
 
 # --- 8. modules and plugins --------------------------------------------------

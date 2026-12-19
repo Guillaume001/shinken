@@ -20,6 +20,12 @@
 # Python wheels are prebuilt, so there is no debuginfo to produce.
 %global debug_package %{nil}
 
+# Do not rely on distro-overridden directory macros (_sysconfdir,
+# _sharedstatedir, _localstatedir have different defaults depending on
+# the distro/rpm config): use explicit FHS paths below. _unitdir comes
+# from the systemd macros but gets a fallback for minimal build roots.
+%{!?_unitdir:%global _unitdir /usr/lib/systemd/system}
+
 # The bundled CPython runtime and the shipped plugins live in a private
 # prefix: their ELF objects and scripts must neither provide system
 # sonames nor generate automatic requires (the runtime bundles its own
@@ -97,10 +103,10 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 %{_prefix}/lib/shinken/
 %{_unitdir}/shinken-*.service
 %{_prefix}/lib/tmpfiles.d/shinken.conf
-%config(noreplace) %{_sysconfdir}/logrotate.d/shinken
-%config(noreplace) %{_sysconfdir}/shinken/
-%dir %{_sharedstatedir}/shinken
-%dir %{_localstatedir}/log/shinken
+%config(noreplace) /etc/logrotate.d/shinken
+%config(noreplace) /etc/shinken/
+%dir /var/lib/shinken
+%dir /var/log/shinken
 
 %changelog
 * Fri Dec 19 2025 Shinken Developers <shinken-devel@lists.sourceforge.net> - 3.0.0~rc1-1
