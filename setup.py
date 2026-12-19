@@ -557,6 +557,17 @@ class post_install(Command):
 ###############################################################################
 
 # Metadata comes from pyproject.toml; only the dynamic parts are passed here.
+#
+# data_files are NOT passed to wheel builds. They use absolute system
+# paths (/etc/shinken, /var/lib/shinken, ...), and the VIRTUAL_ENV
+# branch above even redirects them into whatever venv the build runs
+# in: setuptools then mangles them into site-packages and the wheel
+# contents depend on the build machine. Packagers stage these files
+# themselves at FHS paths (see packaging/). Source installs
+# (`python setup.py install`) keep them.
+if 'bdist_wheel' in sys.argv:
+    data_files = []
+
 setup(
     data_files=data_files,
     cmdclass={
