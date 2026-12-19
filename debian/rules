@@ -45,3 +45,13 @@ override_dh_strip:
 	# objects (observed: ".dynstr section not in segment" then
 	# "no version information available" at runtime).
 	dh_strip -Xusr/lib/shinken --no-automatic-dbgsym
+
+override_dh_dwz:
+	# Same rationale as dh_strip: the only ELF files in this package
+	# are the prebuilt, already-stripped bundled runtime under
+	# /usr/lib/shinken, which has no DWARF debug info for dwz to
+	# optimize. Recent debhelper versions treat the resulting
+	# "Too few files for multifile optimization" as a fatal build
+	# error (older ones only warned). Nothing is compiled from
+	# source here, so exclude the runtime like for dh_strip.
+	dh_dwz -Xusr/lib/shinken
