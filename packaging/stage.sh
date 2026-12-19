@@ -167,12 +167,24 @@ EOF
 
 # --- 6. rewrite absolute references from buildroot to final prefix ----------
 
-for script in "$BUILDROOT$PREFIX/python/bin"/shinken*; do
-    sed -i "1s|^#!$BUILDROOT$PREFIX/python/bin/python$PYTHON_VERSION|#!$PREFIX/python/bin/python$PYTHON_VERSION|" "$script"
+# Every console script in python/bin carries an absolute shebang
+# pointing at the buildroot python: the shinken entry points AND the
+# dependency scripts (pygmentize, typer, cheroot, ...). rpm's
+# check-buildroot aborts the build when a buildroot path remains in
+# the installed files, so rewrite them all. Only text files are
+# touched: the python binary itself is ELF and stays byte-identical.
+for script in "$BUILDROOT$PREFIX/python/bin"/*; do
+    [ -f "$script" ] || continue
+    if [ "$(head -c 2 "$script")" = '#!' ]; then
+        sed -i "1s|^#!$BUILDROOT$PREFIX|#!$PREFIX|" "$script"
+    fi
 done
-# No build root path may remain in the installed scripts.
-if grep -l "$BUILDROOT" "$BUILDROOT$PREFIX/python/bin"/shinken* 2>/dev/null; then
-    fail "build root path left in staged scripts"
+# No build root path may remain in any installed text file:
+# check-buildroot scans the whole build root, not just bin/.
+# -I skips binary files (the relocatable runtime must stay untouched).
+LEFTOVERS=$(grep -rlI "$BUILDROOT" "$BUILDROOT" 2>/dev/null || true)
+if [ -n "$LEFTOVERS" ]; then
+    fail "build root path left in staged files: $(echo "$LEFTOVERS" | head -5)"
 fi
 
 # --- 7. /usr/bin symlinks ----------------------------------------------------
