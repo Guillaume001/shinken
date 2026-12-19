@@ -81,6 +81,7 @@ Requires:       glibc >= 2.28
 Requires:       zlib
 Requires:       systemd
 Requires:       logrotate
+Requires:       openssl
 Requires(pre):  shadow-utils
 
 %description
@@ -121,6 +122,9 @@ exit 0
 %post
 chown nagios:nagios /var/lib/shinken /var/log/shinken
 systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
+# Generate SSL certificates if missing (never overwrites existing ones).
+# No certificate or key ships in the package.
+[ -x /usr/lib/shinken/gen-certs.sh ] && /usr/lib/shinken/gen-certs.sh || :
 
 %files
 %license COPYING

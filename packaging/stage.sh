@@ -206,6 +206,29 @@ echo "stage.sh: staging configuration into $BUILDROOT/etc/shinken"
 mkdir -p "$BUILDROOT/etc/shinken"
 cp -a "$SRC/etc/." "$BUILDROOT/etc/shinken/"
 
+# Certificates and private keys must NOT ship in the package: everyone
+# would share the same keys. They are generated at install time by
+# gen-certs.sh, only when missing. Keep just a README in certs/.
+rm -rf "$BUILDROOT/etc/shinken/certs"
+mkdir -p "$BUILDROOT/etc/shinken/certs"
+cat > "$BUILDROOT/etc/shinken/certs/README" <<'README_EOF'
+SSL certificates for the Shinken daemons live here
+(ca_cert/server_cert/server_key in shinken.cfg and daemons/*.ini).
+
+No certificate or private key is shipped in the package. On installation,
+/usr/lib/shinken/gen-certs.sh generates a self-signed local CA and a
+server certificate here, only if they are missing (existing files are
+never overwritten). SSL is disabled by default (use_ssl=0); set
+use_ssl=1 to enable it once certificates exist.
+
+To use your own CA instead, replace ca.pem, server.cert and server.key
+before enabling SSL.
+README_EOF
+
+# Certificate generation helper, called by the package post-install
+# scriptlet (debian/postinst and rpm %post).
+install -m 0755 "$SRC/packaging/gen-certs.sh" "$BUILDROOT$PREFIX/gen-certs.sh"
+
 # Main configuration: persistent work dir, pid in /run, logs in /var/log,
 # modules in the package prefix.
 sed -e 's|^workdir=.*|workdir=/var/lib/shinken|' \

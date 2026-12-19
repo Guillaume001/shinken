@@ -15,7 +15,7 @@ Architecture: any
 # needed. The private prefix is excluded from the dh_shlibdeps scan
 # (see debian/rules), hence the explicit list. The interpreter comes
 # from the system: Debian 13 provides Python 3.13.
-Depends: ${misc:Depends}, python3 (>= 3.12), libc6 (>= 2.28), zlib1g, adduser, systemd, logrotate
+Depends: ${misc:Depends}, python3 (>= 3.12), libc6 (>= 2.28), zlib1g, adduser, systemd, logrotate, openssl
 Description: flexible monitoring framework (Nagios-compatible), common files
  Shinken is a monitoring framework compatible with Nagios configuration
  and plugins. This package provides the common files: the shinken
