@@ -2447,8 +2447,10 @@ class Config(Item):
                          "schedulers",
                          "realms",
                          ):
-            objs = [jsonify_r(i) for i in getattr(self, category)]
-            container = getattr(self, category)
+            # Some categories may not exist if no object of this type
+            # was read from the configuration
+            objs = [jsonify_r(i) for i in getattr(self, category, [])]
+            container = getattr(self, category, None)
             if category == "services":
                 objs = sorted(objs, key=lambda o: "%s/%s" %
                               (o["host_name"], o["service_description"]))
@@ -2458,9 +2460,9 @@ class Config(Item):
             dmp[category] = objs
 
         if f is None:
-            d = tempfile.gettempdir()
-            p = os.path.join(d, 'shinken-config-dump-%d' % time.time())
-            f = open(p, "w")
+            # mkstemp: random name + O_EXCL, see scheduler.dump_objects
+            fd, p = tempfile.mkstemp(prefix='shinken-config-dump-')
+            f = os.fdopen(fd, "w")
             close = True
         else:
             close = False

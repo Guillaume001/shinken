@@ -240,11 +240,14 @@ class Scheduler(object):
 
 
     def dump_objects(self):
-        d = tempfile.gettempdir()
-        p = os.path.join(d, 'scheduler-obj-dump-%d' % time.time())
+        # mkstemp creates the file with a random name and O_EXCL: a
+        # predictable name in the shared temp directory would allow a
+        # local attacker to pre-create a symlink and overwrite files
+        # with the daemon privileges.
+        fd, p = tempfile.mkstemp(prefix='scheduler-obj-dump-')
         logger.info('Opening the DUMP FILE %s', p)
         try:
-            f = open(p, 'w')
+            f = os.fdopen(fd, 'w')
             f.write('Scheduler DUMP at %d\n' % time.time())
             for c in list(self.checks.values()):
                 s = 'CHECK: %s:%s:%s:%s:%s:%s\n' % \
@@ -264,11 +267,10 @@ class Scheduler(object):
 
 
     def dump_config(self):
-        d = tempfile.gettempdir()
-        p = os.path.join(d, 'scheduler-conf-dump-%d' % time.time())
+        fd, p = tempfile.mkstemp(prefix='scheduler-conf-dump-')
         logger.info('Opening the DUMP FILE %s', p)
         try:
-            f = open(p, 'w')
+            f = os.fdopen(fd, 'w')
             f.write('Scheduler config DUMP at %d\n' % time.time())
             self.conf.dump(f)
             f.close()
