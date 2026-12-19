@@ -1,4 +1,4 @@
-#!/usr/bin/python2
+#!/usr/bin/env python3
 
 # -*- coding: utf-8 -*-
 
@@ -19,7 +19,8 @@ except ImportError:
 # README file and 2) it's easier to type in the README file than to put a raw
 # string in below ...
 
-from distutils.core import Command
+# distutils was removed in Python 3.12: use the setuptools vendored copy
+from setuptools import Command
 from itertools import chain
 from glob import glob
 import sys
@@ -36,8 +37,8 @@ try:
     python_version = sys.version_info
 except:
     python_version = None
-if not python_version or python_version < (2, 7):
-    sys.exit("Shinken requires Python >= 2.7.x, sorry")
+if not python_version or python_version < (3, 13):
+    sys.exit("Shinken requires Python >= 3.13, sorry")
 
 
 ###############################################################################
@@ -729,10 +730,14 @@ setup(
         'Operating System :: Microsoft :: Windows',
         'Operating System :: POSIX',
         'Programming Language :: Python',
+        'Programming Language :: Python :: 3',
+        'Programming Language :: Python :: 3.13',
+        'Programming Language :: Python :: 3.14',
         'Topic :: System :: Monitoring',
         'Topic :: System :: Networking :: Monitoring',
     ],
     install_requires=get_requirements(),
+    python_requires='>=3.13',
     extras_require={
         'setproctitle': ['setproctitle']
     },
