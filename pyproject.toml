@@ -75,6 +75,9 @@ dev = [
 [project.urls]
 Homepage = "http://www.shinken-monitoring.org"
 
+[project.scripts]
+shinken = "shinken.cli:main"
+
 [tool.setuptools.dynamic]
 version = {attr = "shinken.bin.VERSION"}
 
