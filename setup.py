@@ -358,8 +358,8 @@ class post_install(Command):
         self.install_conf = None
         self.install_default = None
         self.install_init = None
-        self.user = 'shinken'
-        self.group = 'shinken'
+        self.user = 'nagios'
+        self.group = 'nagios'
         self.confdir = default_paths['etc']
         self.defaultdir = default_paths['default']
         self.modules = default_paths['modules']

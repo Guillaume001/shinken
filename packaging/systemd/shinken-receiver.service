@@ -6,8 +6,8 @@ Wants=network-online.target
 
 [Service]
 Type=forking
-User=shinken
-Group=shinken
+User=nagios
+Group=nagios
 ExecStart=/usr/bin/shinken-receiver -d -c /etc/shinken/daemons/receiverd.ini
 PIDFile=/run/shinken/receiverd.pid
 Restart=on-failure

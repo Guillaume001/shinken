@@ -6,8 +6,8 @@ Wants=network-online.target
 
 [Service]
 Type=forking
-User=shinken
-Group=shinken
+User=nagios
+Group=nagios
 ExecStart=/usr/bin/shinken-reactionner -d -c /etc/shinken/daemons/reactionnerd.ini
 PIDFile=/run/shinken/reactionnerd.pid
 Restart=on-failure

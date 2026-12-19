@@ -90,14 +90,16 @@ packaging/stage.sh --buildroot %{buildroot} \
     --expect-version %{version}
 
 %pre
-getent group shinken >/dev/null || groupadd -r shinken
-getent passwd shinken >/dev/null || \
-    useradd -r -g shinken -d /var/lib/shinken -s /sbin/nologin \
-    -c "Shinken monitoring daemon" shinken
+# Reuse the existing nagios account when present (Nagios migrations),
+# create it otherwise.
+getent group nagios >/dev/null || groupadd -r nagios
+getent passwd nagios >/dev/null || \
+    useradd -r -g nagios -d /var/lib/shinken -s /sbin/nologin \
+    -c "Shinken monitoring daemon" nagios
 exit 0
 
 %post
-chown shinken:shinken /var/lib/shinken /var/log/shinken
+chown nagios:nagios /var/lib/shinken /var/log/shinken
 systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 %systemd_post shinken-arbiter.service shinken-broker.service shinken-scheduler.service shinken-poller.service shinken-reactionner.service shinken-receiver.service
 

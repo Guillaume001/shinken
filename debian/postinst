@@ -4,15 +4,17 @@ set -e
 case "$1" in
     configure)
         # System user running the daemons (see the systemd units).
-        if ! getent group shinken >/dev/null; then
-            addgroup --system shinken
+        # Reuses the existing nagios account when present (Nagios
+        # migrations), creates it otherwise.
+        if ! getent group nagios >/dev/null; then
+            addgroup --system nagios
         fi
-        if ! getent passwd shinken >/dev/null; then
-            adduser --system --ingroup shinken --home /var/lib/shinken \
+        if ! getent passwd nagios >/dev/null; then
+            adduser --system --ingroup nagios --home /var/lib/shinken \
                 --no-create-home --disabled-login \
-                --gecos "Shinken monitoring daemon" shinken
+                --gecos "Shinken monitoring daemon" nagios
         fi
-        chown shinken:shinken /var/lib/shinken /var/log/shinken
+        chown nagios:nagios /var/lib/shinken /var/log/shinken
         if [ -d /run/systemd/system ]; then
             systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf
         fi

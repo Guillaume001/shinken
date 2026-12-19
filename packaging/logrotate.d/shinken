@@ -5,6 +5,6 @@
     notifempty
     compress
     delaycompress
-    create 640 shinken shinken
+    create 640 nagios nagios
     sharedscripts
 }

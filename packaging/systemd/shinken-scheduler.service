@@ -6,8 +6,8 @@ Wants=network-online.target
 
 [Service]
 Type=forking
-User=shinken
-Group=shinken
+User=nagios
+Group=nagios
 ExecStart=/usr/bin/shinken-scheduler -d -c /etc/shinken/daemons/schedulerd.ini
 PIDFile=/run/shinken/schedulerd.pid
 Restart=on-failure

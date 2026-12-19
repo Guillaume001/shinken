@@ -6,8 +6,8 @@ Wants=network-online.target
 
 [Service]
 Type=forking
-User=shinken
-Group=shinken
+User=nagios
+Group=nagios
 ExecStart=/usr/bin/shinken-arbiter -d -c /etc/shinken/shinken.cfg
 PIDFile=/run/shinken/arbiterd.pid
 Restart=on-failure

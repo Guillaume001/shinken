@@ -29,8 +29,9 @@ distribution Python. Each package bundles:
   and modernized).
 
 ``/usr/bin/shinken-*`` are symlinks into the bundled runtime. The
-daemons run as the ``shinken`` system user, created by the package
-maintainer scripts.
+daemons run as the ``nagios`` system user (reused when already
+present, e.g. Nagios migrations; created by the package maintainer
+scripts otherwise).
 
 Both package families share the same staged content:
 ``packaging/stage.sh`` does the whole staging into a build root, without
