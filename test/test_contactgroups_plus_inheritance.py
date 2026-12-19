@@ -23,7 +23,6 @@
 # This file is used to test attribute inheritance and the right order
 #
 
-from __future__ import absolute_import, division, print_function, unicode_literals
 
 from shinken_test import *
 

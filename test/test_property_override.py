@@ -22,7 +22,6 @@
 # This file is used to test object properties overriding.
 #
 
-from __future__ import absolute_import, division, print_function, unicode_literals
 
 import re
 from shinken_test import unittest, ShinkenTest

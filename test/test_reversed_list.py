@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-from __future__ import absolute_import, division, print_function, unicode_literals
 
 from shinken_test import ShinkenTest, unittest
 from shinken.misc.regenerator import Regenerator

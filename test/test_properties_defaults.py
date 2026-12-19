@@ -23,7 +23,6 @@
 Test default values for item types.
 """
 
-from __future__ import absolute_import, division, print_function, unicode_literals
 
 import __import_shinken
 from shinken.property import UnusedProp, none_object
