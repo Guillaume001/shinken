@@ -49,7 +49,7 @@ jobs:
       matrix:
         python-version: ["3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install system dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends curl ca-certificates procps iputils-ping
@@ -86,7 +86,7 @@ jobs:
     container:
       image: ${{ matrix.image }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install build dependencies
         # --allowerasing: the minimal AlmaLinux images ship curl-minimal,
@@ -111,7 +111,7 @@ jobs:
           dnf install -y packages/*.rpm
           /usr/bin/shinken-arbiter -v -c /etc/shinken/shinken.cfg
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rpm-${{ matrix.target }}
           path: packages/
@@ -131,7 +131,7 @@ jobs:
     container:
       image: ${{ matrix.image }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install build dependencies
         # build-essential: dpkg >= 1.22 (Debian 13) injects
@@ -156,7 +156,7 @@ jobs:
           dpkg -i packages/*.deb || apt-get install -f -y
           /usr/bin/shinken-arbiter -v -c /etc/shinken/shinken.cfg
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deb-${{ matrix.target }}
           path: packages/
@@ -176,21 +176,21 @@ jobs:
       attestations: write
     steps:
       - name: Download the rpm packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: rpm-*
           path: packages
           merge-multiple: true
 
       - name: Download the deb packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: deb-*
           path: packages
           merge-multiple: true
 
       - name: Install cosign (pinned release)
-        uses: sigstore/cosign-installer@v4.1.4
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: 'v3.1.5'
 
@@ -216,14 +216,14 @@ jobs:
           done
 
       - name: Generate the SLSA build provenance attestation
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             packages/*.deb
             packages/*.rpm
 
       - name: Upload the signed packages and their signature bundles
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-signed
           path: |
