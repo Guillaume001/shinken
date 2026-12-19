@@ -1,11 +1,10 @@
-.TH shinken-poller 8 "December 29, 2011" "Shinken User Manuals"
+.TH shinken-poller 8 "December 2026" "Shinken User Manuals"
 .SH NAME
 .PP
 shinken-poller - Shinken poller daemon
 .SH SYNOPSIS
 .PP
-shinken-poller [-dr] [-c \f[I]CONFIGFILE\f[]] [\[em]debugfile
-\f[I]DEBUGFILE\f[]]
+shinken-poller [\-dr] [\-c \f[I]CONFIGFILE\f[]] [\-\-debugfile \f[I]DEBUGFILE\f[]]
 .SH DESCRIPTION
 .PP
 The shinken-poller daemon is in charge of launching plugins as requested
@@ -19,7 +18,7 @@ Show version number and exit
 .RE
 .TP
 .B -c \f[I]CONFIGFILE\f[], --config \f[I]CONFIGFILE\f[]
-Config file
+Config file (the pollerd.ini file).
 .RS
 .RE
 .TP
@@ -42,6 +41,10 @@ Print detailed help screen.
 Enable debug logging to \f[I]DEBUGFILE\f[]
 .RS
 .RE
+.SH FILES
+.TP
+.B /etc/shinken/daemons/pollerd.ini
+Poller daemon configuration.
 .SH AUTHORS
 Arthur Gautier.
 David Hannequin

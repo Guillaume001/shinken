@@ -17,6 +17,7 @@
 #   <buildroot><unitdir>/shinken-*.service systemd units
 #   <buildroot>/usr/lib/tmpfiles.d/       /run/shinken creation
 #   <buildroot>/etc/logrotate.d/shinken   log rotation
+#   <buildroot>/usr/share/man/man8/       daemon man pages (gzipped)
 #   <buildroot>/var/lib/shinken/          work directory
 #   <buildroot>/var/log/shinken/          log directory
 #
@@ -226,6 +227,16 @@ mkdir -p "$BUILDROOT$UNITDIR" "$BUILDROOT/usr/lib/tmpfiles.d" "$BUILDROOT/etc/lo
 cp "$SRC/packaging/systemd/"*.service "$BUILDROOT$UNITDIR/"
 cp "$SRC/packaging/tmpfiles.d/shinken.conf" "$BUILDROOT/usr/lib/tmpfiles.d/"
 cp "$SRC/packaging/logrotate.d/shinken" "$BUILDROOT/etc/logrotate.d/"
+
+# --- 10b. man pages -----------------------------------------------------------
+
+# Gzipped here so deb and rpm contents stay identical: dh_compress skips
+# already-compressed files, and the rpm spec disables __os_install_post
+# (so no brp-compress on the rpm side).
+mkdir -p "$BUILDROOT/usr/share/man/man8"
+for page in "$SRC/packaging/man/"*.8; do
+    gzip -9 -c "$page" > "$BUILDROOT/usr/share/man/man8/$(basename "$page").gz"
+done
 
 # --- 11. runtime directories -------------------------------------------------
 

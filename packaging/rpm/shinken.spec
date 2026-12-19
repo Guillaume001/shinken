@@ -115,6 +115,7 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 %{_prefix}/lib/tmpfiles.d/shinken.conf
 %config(noreplace) /etc/logrotate.d/shinken
 %config(noreplace) /etc/shinken/
+/usr/share/man/man8/shinken-*.8.gz
 %dir /var/lib/shinken
 %dir /var/log/shinken
 

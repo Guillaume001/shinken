@@ -1,25 +1,18 @@
-.TH shinken-broker 8 "December 29, 2011" "Shinken User Manuals"
+.TH shinken-broker 8 "December 2026" "Shinken User Manuals"
 .SH NAME
 .PP
 shinken-broker - Shinken broker daemon
 .SH SYNOPSIS
 .PP
-shinken-broker [-dr] [-c \f[I]CONFIGFILE\f[]] [\[em]debugfile
-\f[I]DEBUGFILE\f[]]
+shinken-broker [\-dr] [\-c \f[I]CONFIGFILE\f[]] [\-\-debugfile \f[I]DEBUGFILE\f[]]
 .SH DESCRIPTION
 .PP
 Shinken broker daemon.
 .PP
 The shinken-broker's role is to export and manage data from schedulers
 (such as status).
-The management itself is done by modules.
-.PP
-The following management modules are included: * export into an NDO
-(Nagios Data Out) database (MySQL or Oracle backend) * export to MERLIN
-(Module for Effortless Redundancy and Loadbalancing In Nagios) database
-(MySQL backend) * service-perfdata export * export to CouchDB
-.PP
-Multiple modules can be enabled simultaneously
+The management itself is done by modules loaded from the modules
+directory; multiple modules can be enabled simultaneously.
 .SH OPTIONS
 .TP
 .B --version
@@ -28,7 +21,7 @@ Show version number and exit
 .RE
 .TP
 .B -c \f[I]CONFIGFILE\f[], --config \f[I]CONFIGFILE\f[]
-Config file
+Config file (the brokerd.ini file).
 .RS
 .RE
 .TP
@@ -51,6 +44,10 @@ Print detailed help screen
 Enable debug logging to \f[I]DEBUGFILE\f[]
 .RS
 .RE
+.SH FILES
+.TP
+.B /etc/shinken/daemons/brokerd.ini
+Broker daemon configuration.
 .SH AUTHORS
 David Hannequin.
 Arthur Gautier.

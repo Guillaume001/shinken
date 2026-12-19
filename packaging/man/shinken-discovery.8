@@ -1,0 +1,57 @@
+.TH shinken-discovery 8 "December 2026" "Shinken User Manuals"
+.SH NAME
+.PP
+shinken-discovery - Shinken discovery command
+.SH SYNOPSIS
+.PP
+shinken-discovery [\-w] [\-c \f[I]CONFIGFILE\f[]] [\-o \f[I]OUTPUT_DIR\f[]] [\-r \f[I]RUNNERS\f[]] [\-m \f[I]MACROS\f[]]
+.SH DESCRIPTION
+.PP
+Shinken discovery command.
+.PP
+Discovery runners are provided as external modules loaded from the
+modules directory (for example network discovery based on the nmap
+tool, or VMware discovery). It is best to do the whole discovery in one
+pass because one runner can use data from another.
+.SH OPTIONS
+.TP
+.B --version
+Show the version and exit
+.RS
+.RE
+.TP
+.B -c \f[I]CONFIGFILE\f[], --cfg-input \f[I]CONFIGFILE\f[]
+Discovery configuration file
+.RS
+.RE
+.TP
+.B -o \f[I]OUTPUT_DIR\f[], --dir-output \f[I]OUTPUT_DIR\f[]
+Directory output for results
+.RS
+.RE
+.TP
+.B -w, --overwrite
+Allow overwriting existing files (disabled by default)
+.RS
+.RE
+.TP
+.B -r \f[I]RUNNERS\f[], --runners \f[I]RUNNERS\f[]
+Comma-separated list of discovery runner modules to use
+.RS
+.RE
+.TP
+.B -m \f[I]MACROS\f[], --macros \f[I]MACROS\f[]
+List of macros to pass to discovery runner modules.
+Must be the last argument.
+Ex: NMAPTARGETS=192.168.0.0/24
+.RS
+.RE
+.TP
+.B -h, --help
+Print detailed help screen.
+.RS
+.RE
+.SH AUTHORS
+David Hannequin.
+Arthur Gautier.
+Michael Leinartas.

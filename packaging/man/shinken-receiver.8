@@ -1,10 +1,10 @@
-.TH shinken-receiver 8 "December 29, 2011" "Shinken User Manuals"
+.TH shinken-receiver 8 "December 2026" "Shinken User Manuals"
 .SH NAME
 .PP
 shinken-receiver - Shinken receiver daemon
 .SH SYNOPSIS
 .PP
-shinken-receiver [\f[I]options\f[]] \&...
+shinken-receiver [\-dr] [\-c \f[I]CONFIGFILE\f[]] [\-\-debugfile \f[I]DEBUGFILE\f[]]
 .SH DESCRIPTION
 .PP
 Shinken receiver daemon
@@ -19,7 +19,7 @@ Show version number and exit
 .RE
 .TP
 .B -c \f[I]CONFIGFILE\f[], --config \f[I]CONFIGFILE\f[]
-Config file
+Config file (the receiverd.ini file).
 .RS
 .RE
 .TP
@@ -29,7 +29,7 @@ Run in daemon mode.
 .RE
 .TP
 .B -r, --replace
-Replace previous running arbiter.
+Replace previous running receiver.
 .RS
 .RE
 .TP
@@ -38,12 +38,15 @@ Print detailed help screen.
 .RS
 .RE
 .TP
-.B --debugfile \f[I]FILE\f[]
-Enable debug logging to \f[I]FILE\f[]
+.B --debugfile \f[I]DEBUGFILE\f[]
+Enable debug logging to \f[I]DEBUGFILE\f[]
 .RS
 .RE
+.SH FILES
+.TP
+.B /etc/shinken/daemons/receiverd.ini
+Receiver daemon configuration.
 .SH AUTHORS
 David Hannequin.
 Arthur Gautier.
 Michael Leinartas.
-

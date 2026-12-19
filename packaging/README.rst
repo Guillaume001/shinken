@@ -24,7 +24,9 @@ distribution Python. Each package bundles:
   packaged paths), the modules in ``/usr/lib/shinken/modules`` and the
   plugins in ``/usr/lib/shinken/libexec``;
 * systemd units (``packaging/systemd/``), a tmpfiles.d snippet creating
-  ``/run/shinken``, and a logrotate configuration.
+  ``/run/shinken``, a logrotate configuration, and the daemon man pages
+  (``packaging/man/``, salvaged from the old ``for_fedora/`` directory
+  and modernized).
 
 ``/usr/bin/shinken-*`` are symlinks into the bundled runtime. The
 daemons run as the ``shinken`` system user, created by the package
@@ -45,6 +47,8 @@ Path                             Content
 ``packaging/systemd/``           systemd units for the 6 daemons
 ``packaging/tmpfiles.d/``        /run/shinken creation
 ``packaging/logrotate.d/``       log rotation for /var/log/shinken
+``packaging/man/``               daemon man pages (installed gzipped in
+                                 /usr/share/man/man8)
 ``packaging/rpm/shinken.spec``   RPM recipe (AlmaLinux 8/9/10)
 ``debian/``                      Debian recipe (Debian 11/12/13)
 ===============================  ======================================

@@ -1,11 +1,10 @@
-.TH shinken-arbiter 8 "December 29, 2011" "Shinken User Manuals"
+.TH shinken-arbiter 8 "December 2026" "Shinken User Manuals"
 .SH NAME
 .PP
 shinken-arbiter - Shinken arbiter daemon
 .SH SYNOPSIS
 .PP
-shinken-arbiter [-dr] [-c \f[I]CONFIGFILE\f[]] [\[em]debugfile
-\f[I]DEBUGFILE\f[]] shinken-arbiter -v [-c \f[I]CONFIGFILE\f[]]
+shinken-arbiter [\-dr] [\-c \f[I]CONFIGFILE\f[]] [\-\-debugfile \f[I]DEBUGFILE\f[]]
 .SH DESCRIPTION
 .PP
 Shinken arbiter daemon
@@ -27,7 +26,7 @@ Show version number and exit
 .RE
 .TP
 .B -c \f[I]CONFIGFILE\f[], --config \f[I]CONFIGFILE\f[]
-Config file
+Config file (the main shinken.cfg). Can be given multiple times.
 .RS
 .RE
 .TP
@@ -52,9 +51,16 @@ Enable debug logging to \f[I]DEBUGFILE\f[]
 .RE
 .TP
 .B -v, --verify-config
-Verify config file and exit
+Verify config file and exit.
 .RS
 .RE
+.SH FILES
+.TP
+.B /etc/shinken/shinken.cfg
+Main configuration file.
+.TP
+.B /etc/shinken/daemons/*.ini
+Satellite daemon configurations.
 .SH AUTHORS
 David Hannequin.
 Arthur Gautier.
