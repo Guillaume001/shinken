@@ -52,7 +52,10 @@ test/tmp/.cov*
 pbr-*.egg/
 
 # Debian package build artifacts (outputs land in the parent directory)
-debian/shinken/
+# debian/shinken*/ matches the per-package build directories only
+# (trailing slash), not the debian/shinken*.install source files.
+debian/shinken*/
+debian/tmp/
 debian/.debhelper/
 debian/debhelper-build-stamp
 debian/files

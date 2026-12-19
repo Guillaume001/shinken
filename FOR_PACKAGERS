@@ -21,6 +21,12 @@ The packages are self-contained: they bundle a CPython 3.12 runtime
 ``uv.lock`` (hash-verified at build time), so they do not depend on
 the distribution Python.
 
+The packages are split by daemon like the historic Shinken packaging:
+``shinken`` holds the common files (runtime, library, shared
+configuration) and each ``shinken-<daemon>`` package carries one
+daemon's systemd unit, configuration and command symlink, depending on
+the common package. Install only the roles a server must run.
+
 Building a package yourself
 ---------------------------
 

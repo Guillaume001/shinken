@@ -11,7 +11,7 @@ Design
 The project requires Python >= 3.12. No single Python version is
 available in the repositories of all supported targets (AlmaLinux has
 3.12 in AppStream on 8.10/9 and as platform Python on 10, but Debian
-11/12 ship 3.9/3.11), so the packages do **not** depend on the
+12 ships 3.11), so the packages do **not** depend on the
 distribution Python. Each package bundles:
 
 * a complete CPython 3.12 runtime (python-build-standalone, fetched via
@@ -37,6 +37,30 @@ Both package families share the same staged content:
 ``packaging/stage.sh`` does the whole staging into a build root, without
 requiring root (absolute references such as script shebangs are
 rewritten from the build root to the final prefix).
+
+Package split
+-------------
+
+Both families ship seven packages, following the historic Shinken
+layout: a server only installs the daemon roles it must run.
+
+* ``shinken``: the common package — bundled runtime, shinken library,
+  modules, plugins, shared configuration, tmpfiles.d, logrotate, and
+  the ``nagios`` account creation;
+* ``shinken-arbiter``, ``shinken-broker``, ``shinken-poller``,
+  ``shinken-scheduler``, ``shinken-receiver``, ``shinken-reactionner``:
+  one daemon each — its systemd unit, its configuration
+  (``/etc/shinken/<daemon>s/`` and ``/etc/shinken/daemons/<daemon>d.ini``
+  when applicable), its ``/usr/bin/shinken-<daemon>`` symlink and its
+  man page. Each depends on the exact version of the common package,
+  and its systemd scriptlets only manage its own unit.
+
+The rpm spec declares the subpackages with an explicit, non-overlapping
+``%files`` split; the deb recipe stages into ``debian/tmp`` and
+``dh_install`` dispatches the tree via the ``debian/*.install`` files
+(``dh_missing --fail-missing`` fails the build on any undispatched
+file). The CI globs (``packages/*.rpm``, ``packages/*.deb``) build,
+install and sign all of them without per-package logic.
 
 Layout
 ------
