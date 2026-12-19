@@ -10,7 +10,8 @@
 # templates.
 #
 # Build targets: AlmaLinux 8/9/10, Debian 11/12/13 (systemd), with
-# Python 3.13+ installed alongside the system Python.
+# Python 3.12+ (in AppStream on AlmaLinux 8.10/9, platform Python on
+# 10, installed alongside on Debian 11/12).
 
 import os
 import re

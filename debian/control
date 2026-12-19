@@ -21,8 +21,8 @@ Description: flexible monitoring framework (Nagios-compatible)
  and plugins. This package provides the arbiter, scheduler, poller,
  broker, reactionner and receiver daemons.
  .
- The package is self-contained: it bundles a CPython 3.13 runtime
+ The package is self-contained: it bundles a CPython 3.12 runtime
  (python-build-standalone) and the Python dependencies pinned in
  uv.lock, hash-verified at build time. It therefore does not depend on
- the distribution Python, which is older than the required Python 3.13
+ the distribution Python, which is older than the required Python 3.12
  on most supported targets.

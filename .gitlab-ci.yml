@@ -1,8 +1,9 @@
 # Shinken GitLab CI/CD.
 #
 # Stages:
-#   test     unit test suite on Python 3.13 and 3.14, installed from
-#            uv.lock (uv sync --locked: pinned versions, verified hashes)
+#   test     unit test suite on Python 3.12, 3.13 and 3.14, installed
+#            from uv.lock (uv sync --locked: pinned versions, verified
+#            hashes)
 #   package  deb packages (Debian 11/12/13) and rpm packages
 #            (AlmaLinux 8/9/10), each followed by an install smoke test
 #            on the target distribution (package install + arbiter
@@ -41,6 +42,11 @@ variables:
     # install itself verifies every package hash from the lock.
     - uv sync --locked --group dev --python "$PY_VERSION"
     - test/run_tests.sh
+
+test:py312:
+  extends: .unit-tests
+  variables:
+    PY_VERSION: "3.12"
 
 test:py313:
   extends: .unit-tests

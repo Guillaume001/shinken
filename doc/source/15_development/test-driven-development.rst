@@ -83,7 +83,7 @@ If you are testing more complex stuff you may use other tests as template. For e
 Executing tests
 ---------------
 
-Tests require **Python 3.13 or newer** and the locked dependencies::
+Tests require **Python 3.12 or newer** and the locked dependencies::
 
   uv sync --group dev
 
@@ -115,8 +115,9 @@ Continuous integration
 
 The GitLab CI (``.gitlab-ci.yml``) runs on every push and merge request:
 
-* the unit test suite on **Python 3.13 and 3.14** (``test:py313`` and
-  ``test:py314`` jobs), with dependencies installed from ``uv.lock``
+* the unit test suite on **Python 3.12, 3.13 and 3.14** (``test:py312``,
+  ``test:py313`` and ``test:py314`` jobs), with dependencies installed
+  from ``uv.lock``
   (``uv sync --locked``: pinned versions, verified hashes);
 * the **deb packages on Debian 11/12/13** and the **rpm packages on
   AlmaLinux 8/9/10**, each followed by an install smoke test on the

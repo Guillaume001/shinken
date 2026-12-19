@@ -16,7 +16,7 @@ The repository ships complete packaging for the supported targets
 * ``.gitlab-ci.yml``: builds all of them on every push, with an
   install smoke test on each target distribution
 
-The packages are self-contained: they bundle a CPython 3.13 runtime
+The packages are self-contained: they bundle a CPython 3.12 runtime
 (python-build-standalone) and the Python dependencies pinned in
 ``uv.lock`` (hash-verified at build time), so they do not depend on
 the distribution Python.
@@ -41,7 +41,7 @@ Keep the version in sync in three places (the build fails otherwise):
 Source installs (not packages)
 ------------------------------
 
-Shinken requires Python 3.13+. From a source checkout::
+Shinken requires Python 3.12+. From a source checkout::
 
   uv sync --group dev          # environment from uv.lock
   uv build                     # wheel + sdist

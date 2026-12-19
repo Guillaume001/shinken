@@ -1,10 +1,11 @@
 # Shinken RPM package.
 #
-# Self-contained package: it bundles a CPython 3.13 runtime
+# Self-contained package: it bundles a CPython 3.12 runtime
 # (python-build-standalone, fetched via uv) and the Python dependencies
 # pinned in uv.lock (hash-verified at build time). It therefore does
-# NOT depend on the distribution Python: no supported EL target ships
-# Python >= 3.13 in its repositories.
+# NOT depend on the distribution Python: although EL 8.10/9/10 provide
+# Python 3.12 (AppStream / platform Python), Debian 11/12 do not, and
+# one spec builds for all targets.
 #
 # Build from a git checkout (root not required):
 #   mkdir -p ~/rpmbuild/SOURCES
@@ -71,7 +72,7 @@ Shinken is a monitoring framework compatible with Nagios configuration
 and plugins. This package provides the arbiter, scheduler, poller,
 broker, reactionner and receiver daemons.
 
-The package is self-contained: it bundles a CPython 3.13 runtime and
+The package is self-contained: it bundles a CPython 3.12 runtime and
 the Python dependencies pinned in uv.lock, so it runs on any supported
 target regardless of the system Python version.
 
@@ -119,6 +120,6 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 
 %changelog
 * Sat Dec 19 2026 Shinken Developers <shinken-devel@lists.sourceforge.net> - 3.0.0~rc1-1
-- Initial packaged release: self-contained CPython 3.13 runtime,
+- Initial packaged release: self-contained CPython 3.12 runtime,
   dependencies pinned and hash-verified from uv.lock, systemd units,
   tmpfiles.d and logrotate configuration.

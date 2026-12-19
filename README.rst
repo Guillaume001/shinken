@@ -15,9 +15,11 @@ AlmaLinux 8/9/10 and Debian 11/12/13.
 Requirements
 ============
 
-Shinken requires **Python 3.13 or newer**. On the supported targets
-this Python is installed alongside the system Python, for example with
-`uv <https://docs.astral.sh/uv/>`_ or python-build-standalone.
+Shinken requires **Python 3.12 or newer**. On AlmaLinux 8.10/9/10
+Python 3.12 is available in the distribution (AppStream, or platform
+Python on 10); on Debian 11/12 it is installed alongside the system
+Python, for example with `uv <https://docs.astral.sh/uv/>`_ or
+python-build-standalone.
 
 Python dependencies are declared in ``pyproject.toml`` (minimum
 versions) and pinned **with their hashes** in ``uv.lock``:
@@ -42,7 +44,7 @@ Packages
 
 Self-contained **deb** (Debian 11/12/13) and **rpm** (AlmaLinux 8/9/10)
 packages are built by the GitLab CI (``.gitlab-ci.yml``) and available
-as pipeline artifacts. They bundle their own CPython 3.13 runtime and
+as pipeline artifacts. They bundle their own CPython 3.12 runtime and
 the dependencies pinned in ``uv.lock``, so they do not depend on the
 distribution Python. See ``packaging/README.rst`` to build them
 yourself.
@@ -119,8 +121,8 @@ Run the unit test suite locally::
   uv sync --group dev
   test/run_tests.sh
 
-The GitLab CI (``.gitlab-ci.yml``) runs the suite on Python 3.13 and
-3.14 and builds the deb/rpm packages on every supported target, each
+The GitLab CI (``.gitlab-ci.yml``) runs the suite on Python 3.12,
+3.13 and 3.14 and builds the deb/rpm packages on every supported target, each
 followed by an install smoke test. See
 ``doc/source/15_development/test-driven-development.rst`` for details.
 

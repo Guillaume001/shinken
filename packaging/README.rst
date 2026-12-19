@@ -8,11 +8,13 @@ supported targets: AlmaLinux 8/9/10 (RPM) and Debian 11/12/13 (deb).
 Design
 ------
 
-No supported target ships Python >= 3.13 in its repositories (only
-Debian 13 does), so the packages do **not** depend on the distribution
-Python. Each package bundles:
+The project requires Python >= 3.12. No single Python version is
+available in the repositories of all supported targets (AlmaLinux has
+3.12 in AppStream on 8.10/9 and as platform Python on 10, but Debian
+11/12 ship 3.9/3.11), so the packages do **not** depend on the
+distribution Python. Each package bundles:
 
-* a complete CPython 3.13 runtime (python-build-standalone, fetched via
+* a complete CPython 3.12 runtime (python-build-standalone, fetched via
   ``uv python install``), installed at ``/usr/lib/shinken/python``;
 * Shinken itself (wheel built from this tree) and its Python
   dependencies, installed into that runtime **from uv.lock**
