@@ -943,7 +943,7 @@ class Config(Item):
                     # Now walk for it.
                     for root, dirs, files in os.walk(cfg_dir_name, followlinks=True):
                         for file in files:
-                            if re.search("\.cfg$", file):
+                            if re.search(r"\.cfg$", file):
                                 if self.read_config_silent == 0:
                                     logger.info("Processing object config file '%s'",
                                                 os.path.join(root, file))
@@ -1039,7 +1039,7 @@ class Config(Item):
             # A define must be catch and the type save
             # The old entry must be save before
             elif re.search("^define", line) is not None:
-                if re.search(".*\{.*$", line) is not None:
+                if re.search(r".*\{.*$", line) is not None:
                     in_define = True
                 else:
                     almost_in_define = True
@@ -1050,7 +1050,7 @@ class Config(Item):
                 tmp = []
                 tmp.append("imported_from " + filefrom + ':%d' % line_nb)
                 # Get new type
-                elts = re.split('\s', line)
+                elts = re.split(r'\s', line)
                 # Maybe there was space before and after the type
                 # so we must get all and strip it
                 tmp_type = ' '.join(elts[1:]).strip()
