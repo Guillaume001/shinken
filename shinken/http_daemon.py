@@ -90,7 +90,9 @@ from shinken.serializer import deserialize
 
 # Let's load bottle! :)
 import bottle
-bottle.debug(True)
+# Do not enable bottle debug mode: it renders full tracebacks in the
+# HTTP error pages sent to clients.
+bottle.debug(False)
 
 
 class InvalidWorkDir(Exception):
@@ -453,7 +455,7 @@ class HTTPDaemon(object):
                     # Checks if the missing arg has a default value
                     default_args = self.registered_fun_defaults.get(cbname, {})
                     if arg not in default_args:
-                        abort(400, 'Missing argument %s. request=%s' % (arg, request))
+                        abort(400, 'Missing argument %s' % arg)
             return parms
         elif method == 'put':
             content = request.body
@@ -570,12 +572,19 @@ class HTTPDaemon(object):
                             statsmgr.timing('http.%s.%s' % (cbname, k), _t, 'perf')
 
                         return cbres
+                    except bottle.HTTPError:
+                        # Let bottle HTTP errors (400, 403, ...) reach the
+                        # client as-is instead of converting them to 500.
+                        raise
                     except Exception as e:
                         logger.error("HTTP Request error: %s", e)
                         logger.error("function: %s", cbname)
                         logger.error("object: %s", obj)
                         logger.error(traceback.format_exc())
-                        abort(500, "Internal Server Error: %s\n. Please check server logs for more details" % e)
+                        # Do not send the exception details to the client:
+                        # they can leak internal paths, class names or
+                        # memory addresses. Full details stay in the logs.
+                        abort(500, "Internal Server Error. Please check server logs for more details")
 
                 # Ok now really put the route in place
                 bottle.route('/' + cbname, callback=f_wrapper,
