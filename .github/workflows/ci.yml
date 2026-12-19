@@ -10,6 +10,10 @@
 #             pre-flight check)
 #   deb       deb packages on Debian 11/12/13 (matrix of containers),
 #             same install smoke test
+#   sign      Sigstore keyless signature of every package (cosign
+#             sign-blob, OIDC token from GitHub, no key to manage)
+#             + SLSA build provenance attestation stored in GitHub;
+#             each signature is verified right after being produced
 #
 # Supply chain:
 #   - uv is pinned and sha256-verified by ci/install-uv.sh
@@ -17,6 +21,10 @@
 #   - deb and rpm contents are staged by the same packaging/stage.sh
 #   - the rpm source tarball is built by packaging/make-source-tarball.sh
 #     (no git required inside the build containers)
+#   - packages are signed keyless with Sigstore/cosign (ephemeral
+#     certificate from the workflow OIDC identity, transparency log
+#     entry in Rekor) and covered by a SLSA build provenance
+#     attestation (actions/attest-build-provenance)
 #
 # Runners: GitHub-hosted (ubuntu-latest); the package jobs run in the
 # target distribution containers, no extra privileges needed.
@@ -146,3 +154,73 @@ jobs:
         with:
           name: deb-${{ matrix.target }}
           path: packages/
+
+  # ---------- signature & attestations (Sigstore keyless) ----------
+
+  sign:
+    name: sign packages + SLSA attestations
+    needs: [rpm, deb]
+    runs-on: ubuntu-latest
+    # id-token: write  -> mint the OIDC token used for Sigstore
+    #                      keyless signing (ephemeral certificate)
+    # attestations: write -> persist the SLSA provenance attestation
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the rpm packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: rpm-*
+          path: packages
+          merge-multiple: true
+
+      - name: Download the deb packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: deb-*
+          path: packages
+          merge-multiple: true
+
+      - name: Install cosign (pinned release)
+        uses: sigstore/cosign-installer@v4.1.4
+        with:
+          cosign-release: 'v3.1.5'
+
+      - name: Sign every package (keyless, workflow OIDC identity)
+        # No --key: cosign detects the GitHub Actions environment and
+        # runs the keyless flow (Fulcio ephemeral certificate + Rekor
+        # transparency log entry). The bundle is published next to
+        # each package as <package>.sigstore.json.
+        run: |
+          shopt -s nullglob
+          for f in packages/*.deb packages/*.rpm; do
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+          done
+
+      - name: Verify every signature against this workflow identity
+        run: |
+          shopt -s nullglob
+          for f in packages/*.deb packages/*.rpm; do
+            cosign verify-blob --bundle "$f.sigstore.json" \
+              --certificate-identity-regexp 'https://github.com/${{ github.repository }}/.github/workflows/ci.yml@.*' \
+              --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+              "$f"
+          done
+
+      - name: Generate the SLSA build provenance attestation
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            packages/*.deb
+            packages/*.rpm
+
+      - name: Upload the signed packages and their signature bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-signed
+          path: |
+            packages/*.deb
+            packages/*.rpm
+            packages/*.sigstore.json
