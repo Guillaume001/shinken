@@ -265,7 +265,7 @@ Now we can start the arbiter with the global configuration:
   python bin/shinken-arbiter -d -c etc/shinken.cfg
 
 
-Now, you've got the same thing you had when you launched bin/launch_all.sh script 8-) (but now you know what you're doing)
+The arbiter is now running and dispatching the configuration to the satellites.
 
 
 What's next 

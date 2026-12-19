@@ -45,15 +45,12 @@ Once enabled, the daemons are managed with systemd::
 Configure Shinken for Sandbox
 ==============================
 
-If you want to try Shinken and keep a simple configuration you may not need to have Shinken enabled at boot.
-In this case you can just start Shinken with the simple shell script provided into the sources.
-
-::
-
-  ./bin/launch_all.sh
-
-
-You will have Shinken Core working. No module are loaded for now. You need to install some with the :ref:`command line interface <shinken_cli>`
+To try Shinken from a source checkout, the simplest entry point is the
+test suite (``test/run_tests.sh``), which exercises the daemons against
+the configurations in ``test/etc/``. For a real run, install the
+packages (see ``packaging/README.rst``) and start the daemons with
+systemd, or render the configuration templates with
+``python setup.py post_install`` before launching the daemons by hand.
 
 
 Configure Shinken for Development

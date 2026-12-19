@@ -32,8 +32,7 @@ Now you need to launch the scheduler and pollers (or just one of them if you wan
 ::
 
   
-  /etc/init.d/shinken-scheduler start
-  /etc/init.d/shinken-poller start
+  systemctl start shinken-scheduler shinken-poller
 
 
 It looks like the launch in the master server? Yes, it's the same :-)
@@ -93,8 +92,7 @@ We keep the load balancing previous installation and we add a new server (if you
 ::
 
   
-  /etc/init.d/shinken-scheduler start
-  /etc/init.d/shinken-poller start
+  systemctl start shinken-scheduler shinken-poller
 
 
 Nothing new here. 
