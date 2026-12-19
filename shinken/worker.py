@@ -268,7 +268,10 @@ class Worker(object):
 
         print("I STOP THE http_daemon", self.http_daemon)
         if self.http_daemon:
-            self.http_daemon.shutdown()
+            # Only close the listening sockets: a full shutdown() would
+            # block forever because the server threads do not exist in
+            # this forked child process.
+            self.http_daemon.close_sockets()
 
         timeout = 1.0
         self.checks = []

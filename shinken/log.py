@@ -114,6 +114,12 @@ class Log(logging.Logger):
                 raise TypeError('log level must be an integer')
         # Not very useful, all we have to do is no to set the level > info for the brok handler
         self.level = min(level, logging.INFO)
+        # Python 3 caches isEnabledFor() results in self._cache: it must be
+        # invalidated when the level changes, otherwise the new level is
+        # never taken into account (logging.Logger.setLevel does it, but we
+        # set self.level directly here).
+        if hasattr(self, '_cache'):
+            self._cache.clear()
         # Only set level to file and/or console handler
         for handler in self.handlers:
             if isinstance(handler, BrokHandler):

@@ -179,7 +179,7 @@ class Interface(object):
                 logging.INFO: 'INFO',
                 logging.WARNING: 'WARNING',
                 logging.ERROR: 'ERROR',
-                logging.CRITICAL: 'CRITICAL'}.get(logger._level, 'UNKNOWN')
+                logging.CRITICAL: 'CRITICAL'}.get(logger.level, 'UNKNOWN')
     get_log_level.doc = doc
 
     doc = 'List the methods available on the daemon'

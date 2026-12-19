@@ -166,6 +166,18 @@ class CherryPyBackend(object):
         return []
 
 
+    # Only close the listening socket, without stopping the server.
+    # Used by forked workers: the server threads do not exist in the
+    # child process, so a full stop() would block forever while joining
+    # threads that will never run.
+    def close_sockets(self):
+        try:
+            if self.srv is not None and self.srv.socket is not None:
+                self.srv.socket.close()
+        except Exception as exp:
+            logger.warning('Cannot close the CherryPy backend socket : %s', exp)
+
+
     # We stop our processing, but also try to hard close our socket as cherrypy is not doing it...
     def stop(self):
         # TODO: find why, but in ssl mode the stop() is locking, so bailout before
@@ -273,6 +285,16 @@ class WSGIREFBackend(object):
             return [self.srv.socket]
         else:
             return []
+
+
+    # Only close the listening socket, without stopping the server.
+    # See CherryPyBackend.close_sockets for the rationale.
+    def close_sockets(self):
+        for sock in self.get_sockets():
+            try:
+                sock.close()
+            except Exception as exp:
+                logger.warning('Cannot close the WSGI backend socket : %s', exp)
 
 
     def get_socks_activity(self, socks, timeout):
@@ -431,7 +453,7 @@ class HTTPDaemon(object):
                     # Checks if the missing arg has a default value
                     default_args = self.registered_fun_defaults.get(cbname, {})
                     if arg not in default_args:
-                        abort(400, 'Missing argument %s. request=%s' % arg)
+                        abort(400, 'Missing argument %s. request=%s' % (arg, request))
             return parms
         elif method == 'put':
             content = request.body
@@ -586,6 +608,15 @@ class HTTPDaemon(object):
     def shutdown(self):
         if self.srv is not None:
             self.srv.stop()
+            self.srv = None
+
+
+    # Only close the listening sockets, without stopping the server.
+    # To be used in forked child processes (workers): the server
+    # threads do not exist there, so shutdown() would block forever.
+    def close_sockets(self):
+        if self.srv is not None:
+            self.srv.close_sockets()
             self.srv = None
 
 
