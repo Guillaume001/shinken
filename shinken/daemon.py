@@ -161,7 +161,9 @@ class Interface(object):
 
     doc = 'Does the daemon got an active configuration'
     def have_conf(self):
-        return self.app.cur_conf is not None
+        # Must be serialized: a bare bool cannot be rendered by bottle
+        # (True raises "Unsupported response type" -> HTTP 500)
+        return serialize(self.app.cur_conf is not None)
     have_conf.need_lock = False
     have_conf.doc = doc
 

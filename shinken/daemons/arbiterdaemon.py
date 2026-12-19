@@ -55,10 +55,11 @@ class IForArbiter(Interface):
         # Beware, we got an str in entry, not an int
         magic_hash = int(magic_hash)
         # I've got a conf and a good one
+        # Must be serialized: a bare bool cannot be rendered by bottle
         if self.app.cur_conf and self.app.cur_conf.magic_hash == magic_hash:
-            return True
+            return serialize(True)
         else:  # I've no conf or a bad one
-            return False
+            return serialize(False)
     have_conf.doc = doc
 
 

@@ -265,10 +265,13 @@ class SatelliteLink(Item):
                 r = self.con.get('have_conf')
             else:
                 r = self.con.get('have_conf', {'magic_hash': magic_hash})
-            print("have_conf RAW CALL", r, type(r))
-            if not isinstance(r, bool):
+            # The server serializes the bool (a bare bool cannot be
+            # rendered by bottle). Tolerate old servers returning a bare
+            # body: anything undeserializable means "no conf".
+            try:
+                return deserialize(r)
+            except Exception:
                 return False
-            return r
         except HTTPException as exp:
             self.con = None
             return False
