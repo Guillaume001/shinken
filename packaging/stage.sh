@@ -10,7 +10,8 @@
 #                                        TARGET's system Python, with
 #                                        shinken and its locked
 #                                        dependencies installed into it
-#   <buildroot>/usr/lib/shinken/modules/  modules shipped with shinken
+#   <buildroot>/usr/lib/shinken/modules/  module directory (README only,
+#                                        dummy modules are not shipped)
 #   <buildroot>/usr/lib/shinken/libexec/  plugins shipped with shinken
 #   <buildroot>/usr/bin/shinken-*         symlinks into the venv
 #   <buildroot>/etc/shinken/              configuration (templates rendered)
@@ -179,8 +180,24 @@ done
 
 # --- 7. modules and plugins --------------------------------------------------
 
+# The daemons refuse to start if modules_dir does not exist
+# (daemon.find_modules_path raises RuntimeError), so the directory must
+# ship even when empty. The dummy_* modules are test/development
+# fixtures: they stay in the source repository (used by the test suite)
+# but are intentionally NOT shipped in the packages. Only a README is
+# installed to tell admins where to drop their own modules.
 mkdir -p "$BUILDROOT$PREFIX/modules" "$BUILDROOT$PREFIX/libexec"
-cp -a "$SRC/modules/." "$BUILDROOT$PREFIX/modules/"
+cat > "$BUILDROOT$PREFIX/modules/README" <<'README_EOF'
+This directory holds the Shinken modules loaded by the daemons
+(modules_dir in /etc/shinken/shinken.cfg and /etc/shinken/daemons/*.ini).
+
+Drop your own modules here, one subdirectory per module, and declare
+them in /etc/shinken/modules/*.cfg.
+
+The dummy_* modules used by the test suite are intentionally NOT
+shipped in the packages; they live in the source repository's
+modules/ directory.
+README_EOF
 cp -a "$SRC/libexec/." "$BUILDROOT$PREFIX/libexec/"
 
 # --- 8. configuration --------------------------------------------------------
