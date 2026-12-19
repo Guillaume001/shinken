@@ -8,16 +8,16 @@ supported targets: AlmaLinux 8/9/10 (RPM) and Debian 13 (deb).
 Design
 ------
 
-The project requires Python >= 3.12. No single Python version is
-available in the repositories of all supported targets (AlmaLinux has
-3.12 in AppStream on 8.10/9 and as platform Python on 10, but Debian
-12 ships 3.11), so the packages do **not** depend on the
-distribution Python. Each package bundles:
+The project requires Python >= 3.12, and every supported target
+provides it natively (AlmaLinux 8.10/9: ``python3.12`` in AppStream;
+AlmaLinux 10: ``python3`` 3.12 in BaseOS; Debian 13: Python 3.13).
+The packages therefore **depend on the distribution Python** and
+embed only the Python dependencies, in a lightweight virtualenv built
+on that interpreter at ``/usr/lib/shinken/venv``. Each package
+bundles:
 
-* a complete CPython 3.12 runtime (python-build-standalone, fetched via
-  ``uv python install``), installed at ``/usr/lib/shinken/python``;
 * Shinken itself (wheel built from this tree) and its Python
-  dependencies, installed into that runtime **from uv.lock**
+  dependencies, installed into that venv **from uv.lock**
   (``uv export --locked`` + ``uv pip sync``): versions are pinned and
   every hash is verified at build time;
 * the configuration in ``/etc/shinken`` (templates rendered for the
@@ -28,7 +28,7 @@ distribution Python. Each package bundles:
   (``packaging/man/``, salvaged from the old ``for_fedora/`` directory
   and modernized).
 
-``/usr/bin/shinken-*`` are symlinks into the bundled runtime. The
+``/usr/bin/shinken-*`` are symlinks into the venv. The
 daemons run as the ``nagios`` system user (reused when already
 present, e.g. Nagios migrations; created by the package maintainer
 scripts otherwise).

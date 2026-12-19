@@ -16,10 +16,10 @@ The repository ships complete packaging for the supported targets
 * ``.github/workflows/ci.yml``: GitHub Actions, builds all of them on
   every push, with an install smoke test on each target distribution
 
-The packages are self-contained: they bundle a CPython 3.12 runtime
-(python-build-standalone) and the Python dependencies pinned in
-``uv.lock`` (hash-verified at build time), so they do not depend on
-the distribution Python.
+The packages use the target's system Python (python3.12 on EL8/9,
+python3 on EL10 and Debian 13) and embed only the Python dependencies
+pinned in ``uv.lock`` (hash-verified at build time), in a lightweight
+virtualenv at ``/usr/lib/shinken/venv``.
 
 The packages are split by daemon like the historic Shinken packaging:
 ``shinken`` holds the common files (runtime, library, shared

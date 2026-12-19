@@ -15,11 +15,12 @@ AlmaLinux 8/9/10 and Debian 13.
 Requirements
 ============
 
-Shinken requires **Python 3.12 or newer**. On AlmaLinux 8.10/9/10
-Python 3.12 is available in the distribution (AppStream, or platform
-Python on 10); on Debian 12 it is installed alongside the system
-Python, for example with `uv <https://docs.astral.sh/uv/>`_ or
-python-build-standalone.
+Shinken requires **Python 3.12 or newer**, provided by the system on
+every supported target: AlmaLinux 8.10/9 ship ``python3.12`` in
+AppStream, AlmaLinux 10 provides ``python3`` (3.12) in BaseOS, and
+Debian 13 ships Python 3.13. The packages depend on that system
+interpreter and embed only the Python dependencies, in a lightweight
+virtualenv.
 
 Python dependencies are declared in ``pyproject.toml`` (minimum
 versions) and pinned **with their hashes** in ``uv.lock``:
@@ -42,11 +43,11 @@ Installing Shinken
 Packages
 --------
 
-Self-contained **deb** (Debian 13) and **rpm** (AlmaLinux 8/9/10)
+**deb** (Debian 13) and **rpm** (AlmaLinux 8/9/10)
 packages are built by GitHub Actions (``.github/workflows/ci.yml``)
-and available as workflow artifacts. They bundle their own CPython 3.12 runtime and
-the dependencies pinned in ``uv.lock``, so they do not depend on the
-distribution Python. See ``packaging/README.rst`` to build them
+and available as workflow artifacts. They use the distribution Python
+and embed only the dependencies pinned in ``uv.lock``, in a
+lightweight virtualenv. See ``packaging/README.rst`` to build them
 yourself.
 
 Once installed, enable and start the daemons with systemd::
