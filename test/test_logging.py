@@ -154,11 +154,9 @@ class LogCollectMixin:
 
     def _put_log(self, log_method, *messages):
         #self._prepare_logging()
-        try:
-            for msg in messages:
-                log_method(msg)
-        finally:
-            return self._get_logging_output()
+        for msg in messages:
+            log_method(msg)
+        return self._get_logging_output()
 
 
     def generic_tst(self, fun, msg, lenlist, patterns):
