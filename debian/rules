@@ -19,9 +19,19 @@ override_dh_auto_build:
 	# installed from uv.lock by packaging/stage.sh.
 
 override_dh_auto_install:
-	packaging/stage.sh --buildroot $(CURDIR)/debian/shinken \
+	# Stage everything into debian/tmp; dh_install then dispatches
+	# the tree into the per-package directories (shinken + the six
+	# shinken-<daemon> packages) according to the debian/*.install
+	# files.
+	packaging/stage.sh --buildroot $(CURDIR)/debian/tmp \
 		--unitdir /lib/systemd/system \
 		--expect-version $(UPSTREAM_VERSION)
+
+override_dh_missing:
+	# Fail the build if any staged file is not dispatched into a
+	# package: the debian/*.install files must cover the whole
+	# staging tree, like the rpm %files split does.
+	dh_missing --fail-missing
 
 override_dh_auto_test:
 	# The unit test suite runs in the CI test stage (test/run_tests.sh),

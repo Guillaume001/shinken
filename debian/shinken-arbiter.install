@@ -1,0 +1,4 @@
+lib/systemd/system/shinken-arbiter.service
+usr/bin/shinken-arbiter
+etc/shinken/arbiters
+usr/share/man/man8/shinken-arbiter.8.gz

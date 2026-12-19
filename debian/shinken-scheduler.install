@@ -1,0 +1,5 @@
+lib/systemd/system/shinken-scheduler.service
+usr/bin/shinken-scheduler
+etc/shinken/schedulers
+etc/shinken/daemons/schedulerd.ini
+usr/share/man/man8/shinken-scheduler.8.gz

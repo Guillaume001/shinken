@@ -1,0 +1,5 @@
+lib/systemd/system/shinken-reactionner.service
+usr/bin/shinken-reactionner
+etc/shinken/reactionners
+etc/shinken/daemons/reactionnerd.ini
+usr/share/man/man8/shinken-reactionner.8.gz

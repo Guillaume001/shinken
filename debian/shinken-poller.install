@@ -1,0 +1,5 @@
+lib/systemd/system/shinken-poller.service
+usr/bin/shinken-poller
+etc/shinken/pollers
+etc/shinken/daemons/pollerd.ini
+usr/share/man/man8/shinken-poller.8.gz

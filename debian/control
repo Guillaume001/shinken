@@ -16,13 +16,60 @@ Architecture: any
 # libcurl/libssl is needed. The private prefix is excluded from the
 # dh_shlibdeps scan (see debian/rules), hence the explicit list.
 Depends: ${misc:Depends}, libc6 (>= 2.28), libgcc-s1, zlib1g, adduser, systemd, logrotate
-Description: flexible monitoring framework (Nagios-compatible)
+Description: flexible monitoring framework (Nagios-compatible), common files
  Shinken is a monitoring framework compatible with Nagios configuration
- and plugins. This package provides the arbiter, scheduler, poller,
- broker, reactionner and receiver daemons.
+ and plugins. This package provides the common files: the bundled
+ CPython 3.12 runtime, the Python dependencies pinned in uv.lock, the
+ shinken library, the modules and plugins, and the shared configuration.
  .
  The package is self-contained: it bundles a CPython 3.12 runtime
  (python-build-standalone) and the Python dependencies pinned in
  uv.lock, hash-verified at build time. It therefore does not depend on
  the distribution Python, which is older than the required Python 3.12
  on most supported targets.
+ .
+ Install the shinken-<daemon> packages for the daemons a server must
+ run (arbiter, broker, poller, scheduler, receiver, reactionner); each
+ of them depends on this package.
+
+Package: shinken-arbiter
+Architecture: all
+Depends: ${misc:Depends}, shinken (= ${binary:Version}), systemd
+Description: Shinken arbiter daemon (configuration dispatch, high availability)
+ The Shinken arbiter reads the configuration, splits it into parts and
+ dispatches them to the schedulers; it also handles high availability.
+
+Package: shinken-broker
+Architecture: all
+Depends: ${misc:Depends}, shinken (= ${binary:Version}), systemd
+Description: Shinken broker daemon (monitoring data and modules)
+ The Shinken broker gets the monitoring data from the schedulers and
+ manages the output modules (logs, status databases, frontends...).
+
+Package: shinken-poller
+Architecture: all
+Depends: ${misc:Depends}, shinken (= ${binary:Version}), systemd
+Description: Shinken poller daemon (executes the check plugins)
+ The Shinken poller executes the monitoring plugins (the checks)
+ ordered by the schedulers and returns the results.
+
+Package: shinken-scheduler
+Architecture: all
+Depends: ${misc:Depends}, shinken (= ${binary:Version}), systemd
+Description: Shinken scheduler daemon (orchestrates checks and notifications)
+ The Shinken scheduler orchestrates the checks and the notifications
+ for the hosts and services it is responsible for.
+
+Package: shinken-receiver
+Architecture: all
+Depends: ${misc:Depends}, shinken (= ${binary:Version}), systemd
+Description: Shinken receiver daemon (passive check results)
+ The Shinken receiver collects passive check results (NSCA and similar
+ feeds) and forwards them to the arbiters.
+
+Package: shinken-reactionner
+Architecture: all
+Depends: ${misc:Depends}, shinken (= ${binary:Version}), systemd
+Description: Shinken reactionner daemon (notifications and event handlers)
+ The Shinken reactionner executes the notification commands and the
+ event handlers ordered by the schedulers.
