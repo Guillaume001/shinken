@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
-
 # -*- coding: utf-8 -*-
 
-# We can't use future unicode_litteral in setup.py because versions of
-# setuptools <= 41.1.0 do not manage unicode values in package_data.
-# See https://github.com/pypa/setuptools/pull/1769 for details.
-# from __future__ import absolute_import, division, print_function, unicode_literals
+# Shinken setup shim.
+#
+# Static metadata (name, version, dependencies, classifiers, scripts)
+# lives in pyproject.toml. This file only keeps what cannot be declared
+# statically: the platform-dependent data_files layout and the
+# post_install command that generates configuration/init files from
+# templates.
+#
+# Build targets: AlmaLinux 8/9/10, Debian 11/12/13 (systemd), with
+# Python 3.13+ installed alongside the system Python.
+
+import os
+import re
+import sys
+from itertools import chain
 
 try:
     import pwd
@@ -14,41 +24,14 @@ except ImportError:
     # don't expect to have this on windows :)
     pwd = grp = None
 
-# Utility function to read the README file.
-# Used for the long_description.  It's nice, because now 1) we have a top level
-# README file and 2) it's easier to type in the README file than to put a raw
-# string in below ...
-
-# distutils was removed in Python 3.12: use the setuptools vendored copy
 from setuptools import Command
-from itertools import chain
-from glob import glob
-import sys
-import os
-import re
-
-try:
-    from setuptools import setup
-    from setuptools import find_packages
-except:
-    sys.exit("Error: missing setuptools library")
-
-try:
-    python_version = sys.version_info
-except:
-    python_version = None
-if not python_version or python_version < (3, 13):
-    sys.exit("Shinken requires Python >= 3.13, sorry")
+from setuptools import setup
 
 
 ###############################################################################
 #
 # Utility functions
 #
-
-def read(fname):
-    return open(os.path.join(os.path.dirname(__file__), fname)).read()
-
 
 def update_file_with_string(infilename, outfilename, matches, new_strings):
     """
@@ -98,8 +81,6 @@ def get_init_system():
     """
     Return the init system name
     """
-    if os.name == 'nt':
-        return None
     if not os.path.isfile("/proc/1/comm"):
         return "sysv"
     with open("/proc/1/comm", "r") as f:
@@ -108,53 +89,6 @@ def get_init_system():
         return init
     else:
         return "sysv"
-
-
-def get_requirements():
-    """
-    Reads requirements file
-    """
-    req_path = os.path.join(
-        os.path.dirname(__file__),
-        "requirements.txt"
-    )
-    with open(req_path, "r") as f:
-        requirements = [r.strip() for r in f if r.strip()]
-    return requirements
-
-
-def get_shinken_version():
-    """
-    Reads the shinken version
-    """
-    version_path = os.path.join(
-        os.path.dirname(__file__),
-        "shinken",
-        "bin",
-        "__init__.py"
-    )
-    with open(version_path, "r") as f:
-        version = None
-        for r in f:
-            if "VERSION" in r:
-                version = r.split("=")[1].strip().strip('"')
-                break
-    if version is None:
-        raise Exception("Failed to read shinken version")
-    return version
-
-
-###############################################################################
-#
-# Distribution files
-#
-###############################################################################
-
-# Packages definition
-package_data = ['*.py', 'modules/*.py', 'modules/*/*.py']
-
-# Compute scripts
-scripts = [s for s in glob('bin/shinken*') if not s.endswith('.py')]
 
 
 ###############################################################################
@@ -172,7 +106,8 @@ shinken_services = [
     'scheduler'
 ]
 
-# Installation files processing
+# Installation paths for the supported build targets (AlmaLinux and
+# Debian family). Other platforms are not supported anymore.
 if os.path.isfile('/etc/redhat-release'):
     default_paths = {
         'sysv':     "/etc/init.d",
@@ -201,7 +136,7 @@ elif os.path.isfile('/etc/debian_version'):
         'run':      "/var/run/shinken",
         'log':      "/var/log/shinken",
     }
-elif 'linux' in sys.platform or 'sunos5' in sys.platform:
+elif 'linux' in sys.platform:
     default_paths = {
         'sysv':     "/etc/init.d",
         'default':  "/etc/default",
@@ -215,48 +150,8 @@ elif 'linux' in sys.platform or 'sunos5' in sys.platform:
         'run':      "/var/run/shinken",
         'log':      "/var/log/shinken",
     }
-elif 'openbsd':
-    default_paths = {
-        'sysv':     "/etc/rc.d",
-        'default':  "/etc/default",
-        'libexec':  "/usr/local/libexec/shinken/plugins",
-        'modules':  "/usr/local/lib/shinken/modules",
-        'share':    "/usr/local/share/shinken",
-        'examples': "/usr/local/share/examples/shinken",
-        'doc':      "/usr/local/share/doc/shinken",
-        'etc':      "/etc/shinken",
-        'var':      "/var/lib/shinken",
-        'run':      "/var/run/shinken",
-        'log':      "/var/log/shinken",
-    }
-elif 'bsd' in sys.platform or 'dragonfly' in sys.platform:
-    default_paths = {
-        'sysv':     "/usr/local/etc/rc.d",
-        'default':  "/etc/default",
-        'libexec':  "/usr/local/libexec/shinken/plugins",
-        'modules':  "/usr/local/lib/shinken/modules",
-        'share':    "/usr/local/share/shinken",
-        'examples': "/usr/local/share/examples/shinken",
-        'doc':      "/usr/local/share/doc/shinken",
-        'etc':      "/etc/shinken",
-        'var':      "/var/lib/shinken",
-        'run':      "/var/run/shinken",
-        'log':      "/var/log/shinken",
-    }
-elif sys.platform.startswith('win'):
-    default_paths = {
-        'libexec':  "c:\\shinken\\libexec",
-        'modules':  "c:\\shinken\\var\\modules",
-        'var':      "c:\\shinken\\var",
-        'share':    "c:\\shinken\\var\\share",
-        'examples': "c:\\shinken\\var\\share\\examples",
-        'doc':      "c:\\shinken\\var\\share\\doc",
-        'etc':      "c:\\shinken\\etc",
-        'log':      "c:\\shinken\\var",
-        'run':      "c:\\shinken\\var",
-    }
 else:
-    raise Exception("Unsupported platform, sorry")
+    raise Exception("Unsupported platform, sorry (targets: AlmaLinux 8/9/10, Debian 11/12/13)")
 
 if os.getenv("VIRTUAL_ENV"):
     root = os.getenv("VIRTUAL_ENV")
@@ -495,11 +390,6 @@ class post_install(Command):
             for d in default_files
         ]
         for default_template in default_templates:
-            # Read the template file
-            # There can be unicode characters in files
-            # As setuptools does not support unicode in python2, for 2/3
-            # compatibility, read files in binary and decode them in unicode
-            # Do the contrary to write them.
             with open(default_template, "rb") as f:
                 buf = f.read().decode("utf-8")
             # substitute
@@ -536,11 +426,6 @@ class post_install(Command):
             for i in init_files
         ]
         for init_template in init_templates:
-            # Read the template file
-            # There can be unicode characters in files
-            # As setuptools does not support unicode in python2, for 2/3
-            # compatibility, read files in binary and decode them in unicode
-            # Do the contrary to write them.
             with open(init_template, "rb") as f:
                 buf = f.read().decode("utf-8")
             # substitute
@@ -648,8 +533,6 @@ class post_install(Command):
         Run command.
         """
         self.generate_conf_files()
-        if os.name == 'nt':
-            return
         self.generate_default_files()
         self.generate_init_files()
         if self.install_conf:
@@ -669,78 +552,12 @@ class post_install(Command):
 
 ###############################################################################
 #
-# Debug output
-#
-###############################################################################
-
-if os.getenv("DEBUG") == "1":
-    from pprint import pprint
-    print("Version")
-    pprint(get_shinken_version())
-    print("Packages")
-    pprint(find_packages(
-        exclude=[
-            "shinken.webui",
-            "shinken.webui.bottlecole",
-            "shinken.webui.bottlewebui"
-        ]
-    ))
-    print("Requirements")
-    pprint(get_requirements())
-    print("Default paths")
-    pprint(default_paths)
-    print("Data files")
-    pprint(data_files)
-    print("Default files")
-    pprint(default_files)
-    print("Init files")
-    pprint(init_files)
-
-###############################################################################
-#
 # Setup
 #
 ###############################################################################
 
+# Metadata comes from pyproject.toml; only the dynamic parts are passed here.
 setup(
-    name="Shinken",
-    version=get_shinken_version(),
-    packages=find_packages(
-        exclude=[
-            "shinken.webui",
-            "shinken.webui.bottlecole",
-            "shinken.webui.bottlewebui"
-        ]
-    ),
-    scripts=scripts,
-    package_data={'': package_data},
-    description="Shinken is a monitoring framework compatible with Nagios configuration and plugins",
-    long_description=read('README.rst'),
-    author="Gabes Jean",
-    author_email="naparuba@gmail.com",
-    license="GNU Affero General Public License",
-    url="http://www.shinken-monitoring.org",
-    zip_safe=False,
-    classifiers=[
-        'Development Status :: 5 - Production/Stable',
-        'Environment :: Console',
-        'Intended Audience :: System Administrators',
-        'License :: OSI Approved :: GNU Affero General Public License v3',
-        'Operating System :: MacOS :: MacOS X',
-        'Operating System :: Microsoft :: Windows',
-        'Operating System :: POSIX',
-        'Programming Language :: Python',
-        'Programming Language :: Python :: 3',
-        'Programming Language :: Python :: 3.13',
-        'Programming Language :: Python :: 3.14',
-        'Topic :: System :: Monitoring',
-        'Topic :: System :: Networking :: Monitoring',
-    ],
-    install_requires=get_requirements(),
-    python_requires='>=3.13',
-    extras_require={
-        'setproctitle': ['setproctitle']
-    },
     data_files=data_files,
     cmdclass={
         'post_install': post_install,

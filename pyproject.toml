@@ -1,0 +1,69 @@
+# Shinken build configuration.
+# Build targets: AlmaLinux 8/9/10, Debian 11/12/13, with Python 3.13+
+# installed alongside the system Python (uv, python-build-standalone).
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "Shinken"
+dynamic = ["version"]
+description = "Shinken is a monitoring framework compatible with Nagios configuration and plugins"
+readme = "README.rst"
+requires-python = ">=3.13"
+license = "AGPL-3.0-or-later"
+license-files = ["COPYING"]
+authors = [
+    {name = "Gabes Jean", email = "naparuba@gmail.com"},
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: System :: Monitoring",
+    "Topic :: System :: Networking :: Monitoring",
+]
+dependencies = [
+    "CherryPy>=3",
+    "pycurl",
+    "six",
+    "bottle",
+]
+
+[project.optional-dependencies]
+setproctitle = ["setproctitle"]
+
+[project.urls]
+Homepage = "http://www.shinken-monitoring.org"
+
+[tool.setuptools.dynamic]
+version = {attr = "shinken.bin.VERSION"}
+
+[tool.setuptools]
+# Daemon entry points installed as scripts (the .py files in bin/ are
+# symlinks to these and are not installed separately).
+script-files = [
+    "bin/shinken",
+    "bin/shinken-arbiter",
+    "bin/shinken-broker",
+    "bin/shinken-discovery",
+    "bin/shinken-poller",
+    "bin/shinken-reactionner",
+    "bin/shinken-receiver",
+    "bin/shinken-scheduler",
+]
+
+[tool.setuptools.packages.find]
+exclude = [
+    "shinken.webui",
+    "shinken.webui.bottlecole",
+    "shinken.webui.bottlewebui",
+]
+
+[tool.setuptools.package-data]
+"*" = ["*.py", "modules/*.py", "modules/*/*.py"]
