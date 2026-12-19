@@ -24,7 +24,7 @@ import email.utils
 import functools
 import hmac
 import http.client
-import imp
+import types
 import itertools
 import mimetypes
 import os
@@ -1467,7 +1467,7 @@ class _ImportRedirect(object):
         ''' Create a virtual package that redirects imports (see PEP 302). '''
         self.name = name
         self.impmask = impmask
-        self.module = sys.modules.setdefault(name, imp.new_module(name))
+        self.module = sys.modules.setdefault(name, types.ModuleType(name))
         self.module.__dict__.update({'__file__': '<virtual>', '__path__': [],
                                     '__all__': [], '__loader__': self})
         sys.meta_path.append(self)
