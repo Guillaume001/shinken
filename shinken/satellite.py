@@ -38,6 +38,7 @@ If Arbiter wants it to have a new conf, the satellite forgets the previous
 
 import six
 import sys
+import logging
 # Try to see if we are in an android device or not
 try:
     import android
@@ -893,15 +894,19 @@ class Satellite(BaseSatellite):
         # But also modules
         self.check_and_del_zombie_modules()
 
-        # Print stats for debug
-        for sched_id in self.schedulers:
-            sched = self.schedulers[sched_id]
-            for mod in self.q_by_mod:
-                # In workers we've got actions send to queue - queue size
-                for (i, q) in list(self.q_by_mod[mod].items()):
-                    logger.debug("[%d][%s][%s] Stats: Workers:%d (Queued:%d TotalReturnWait:%d)",
-                                 sched_id, sched['name'], mod,
-                                 i, q.qsize(), self.get_returns_queue_len())
+        # Print stats for debug. q.qsize() and get_returns_queue_len()
+        # are round-trips to the manager process: only pay them when
+        # debug logging is actually enabled (the arguments of
+        # logger.debug are evaluated even when the record is dropped).
+        if logger.isEnabledFor(logging.DEBUG):
+            for sched_id in self.schedulers:
+                sched = self.schedulers[sched_id]
+                for mod in self.q_by_mod:
+                    # In workers we've got actions send to queue - queue size
+                    for (i, q) in list(self.q_by_mod[mod].items()):
+                        logger.debug("[%d][%s][%s] Stats: Workers:%d (Queued:%d TotalReturnWait:%d)",
+                                     sched_id, sched['name'], mod,
+                                     i, q.qsize(), self.get_returns_queue_len())
 
         # Before return or get new actions, see how we manage
         # old ones: are they still in queue (s)? If True, we
