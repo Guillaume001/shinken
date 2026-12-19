@@ -1,6 +1,8 @@
 # Shinken build configuration.
-# Build targets: AlmaLinux 8/9/10, Debian 11/12/13, with Python 3.13+
-# installed alongside the system Python (uv, python-build-standalone).
+# Build targets: AlmaLinux 8/9/10, Debian 11/12/13. Python 3.12+ is
+# required: 3.12 is the common denominator on the EL targets (AppStream
+# on 8.10/9, platform Python on 10); on Debian it is installed
+# alongside the system Python (uv, python-build-standalone).
 #
 # Dependency management / supply chain:
 # - this file declares minimum versions (what the code needs)
@@ -21,7 +23,7 @@ name = "Shinken"
 dynamic = ["version"]
 description = "Shinken is a monitoring framework compatible with Nagios configuration and plugins"
 readme = "README.rst"
-requires-python = ">=3.13"
+requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
 license-files = ["COPYING"]
 authors = [
@@ -33,6 +35,7 @@ classifiers = [
     "Intended Audience :: System Administrators",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: System :: Monitoring",

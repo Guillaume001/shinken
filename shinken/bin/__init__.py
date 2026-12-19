@@ -38,5 +38,5 @@ VERSION = "3.0.0rc1"
 
 # Make sure people are using a supported Python
 # This is the canonical python version check
-if sys.version_info < (3, 13):
-    sys.exit("Shinken requires as a minimum Python 3.13, sorry")
+if sys.version_info < (3, 12):
+    sys.exit("Shinken requires as a minimum Python 3.12, sorry")
