@@ -1,4 +1,4 @@
-#!/usr/bin/env python33
+#!/usr/bin/env python3
 
 # -*- coding: utf-8 -*-
 
@@ -36,7 +36,7 @@ import sys
 VERSION = "3.0.0rc1"
 
 
-# Make sure people are using Python 2.6 or higher
+# Make sure people are using a supported Python
 # This is the canonical python version check
-if sys.version_info < (2, 7):
-    sys.exit("Shinken requires as a minimum Python 2.7.x, sorry")
+if sys.version_info < (3, 13):
+    sys.exit("Shinken requires as a minimum Python 3.13, sorry")
