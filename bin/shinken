@@ -25,16 +25,11 @@
 import optparse
 import sys
 import os
-import six
 import shlex
 import readline
 import signal
 import importlib.util
-
-if six.PY2:
-    import configparser as configparser
-else:
-    import configparser
+import configparser
 
 try:
     import shinken
