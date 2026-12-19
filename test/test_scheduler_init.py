@@ -84,7 +84,7 @@ class testSchedulerInit(ShinkenTest):
         # Launch an arbiter so that the scheduler get a conf and init
         # notice: set this process master with preexec_fn=os.setsid so when we kill it
         # it will also kill sons
-        args = [sys.executable, "../bin/shinken-arbiter.py", "-c", daemons_config[Arbiter][0], "-d"]
+        args = [sys.executable, "../bin/shinken-arbiter", "-c", daemons_config[Arbiter][0], "-d"]
         print("Launching sub arbiter with", args)
         self.arb_proc = subprocess.Popen(
             args,

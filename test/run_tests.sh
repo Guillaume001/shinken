@@ -56,7 +56,11 @@ cleanup() {
     # shutdown path spins instead of exiting when its HTTP port is
     # already taken), so a graceful kill leaves the residue holding the
     # port for the next test.
-    pkill -9 -f 'bin/shinken-[a-z]+\.py -c etc/' 2>/dev/null
+    #
+    # The pattern matches the daemon scripts launched from the test
+    # directory (bin/shinken-<daemon> -c etc/...); the .py symlinks
+    # were removed, so no .py suffix anymore.
+    pkill -9 -f 'bin/shinken-[a-z]+ -c etc/' 2>/dev/null
     return 0
 }
 
