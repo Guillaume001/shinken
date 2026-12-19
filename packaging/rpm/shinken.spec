@@ -1,11 +1,12 @@
 # Shinken RPM packages.
 #
-# Self-contained packages: the shinken package bundles a CPython 3.12
-# runtime (python-build-standalone, fetched via uv) and the Python
-# dependencies pinned in uv.lock (hash-verified at build time). It
-# therefore does NOT depend on the distribution Python: although EL
-# 8.10/9/10 provide Python 3.12 (AppStream / platform Python),
-# Debian 12 does not, and one spec builds for all targets.
+# The packages use the target's SYSTEM Python: EL8.10/9 provide
+# python3.12 in AppStream, EL10 provides python3 (3.12) in BaseOS.
+# Only the Python dependencies are embedded, in a lightweight
+# virtualenv built on that interpreter (packaging/stage.sh); the
+# interpreter, standard library and OpenSSL come from the system.
+# Python dependencies are pinned in uv.lock (hash-verified at build
+# time).
 #
 # The package set is split by daemon, like the historic Shinken
 # packaging: shinken holds the common files (runtime, libraries,
@@ -42,6 +43,16 @@
 # from the systemd macros but gets a fallback for minimal build roots.
 %{!?_unitdir:%global _unitdir /usr/lib/systemd/system}
 
+# System Python of the target: AppStream python3.12 on EL8/9,
+# BaseOS python3 (3.12) on EL10.
+%if 0%{?el8} || 0%{?el9}
+%global python_pkg python3.12
+%global python_bin /usr/bin/python3.12
+%else
+%global python_pkg python3
+%global python_bin /usr/bin/python3
+%endif
+
 # The bundled CPython runtime and the shipped plugins live in a private
 # prefix: their ELF objects and scripts must neither provide system
 # sonames nor generate automatic requires (the runtime bundles its own
@@ -59,14 +70,14 @@ URL:            https://www.shinken-monitoring.org
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  systemd
-# System requirements measured on the bundled prebuilt runtime (ELF
-# NEEDED entries + symbol versions): glibc >= 2.28 (EL8 has exactly
-# 2.28), libgcc (pydantic_core) and zlib. The runtime vendors its own
-# OpenSSL/libcurl/... (pycurl.libs), so no system libcurl/openssl is
-# needed. Automatic requires from the private prefix are excluded
-# above, hence this explicit list.
+BuildRequires:  %{python_pkg}
+# System requirements measured on the staged venv ELF objects (ldd):
+# glibc >= 2.28 (EL8 has exactly 2.28) and zlib. pycurl's manylinux
+# wheel vendors its own OpenSSL/libcurl/... (pycurl.libs), so no
+# system libcurl/openssl is needed. Automatic requires from the
+# private prefix are excluded above, hence this explicit list.
+Requires:       %{python_pkg}
 Requires:       glibc >= 2.28
-Requires:       libgcc
 Requires:       zlib
 Requires:       systemd
 Requires:       logrotate
@@ -74,11 +85,11 @@ Requires(pre):  shadow-utils
 
 %description
 Shinken is a monitoring framework compatible with Nagios configuration
-and plugins. This package provides the common files: the bundled
-CPython 3.12 runtime, the Python dependencies pinned in uv.lock, the
-shinken library, the modules and plugins, and the shared
-configuration. It is self-contained, so it runs on any supported
-target regardless of the system Python version.
+and plugins. This package provides the common files: the shinken
+library, a lightweight virtualenv built on the system Python with the
+dependencies pinned in uv.lock, the modules and plugins, and the
+shared configuration. The interpreter and OpenSSL come from the
+system.
 
 Install the shinken-<daemon> subpackages for the daemons a server
 must run (arbiter, broker, poller, scheduler, receiver, reactionner);
@@ -95,6 +106,7 @@ each of them requires this package.
 rm -rf %{buildroot}
 packaging/stage.sh --buildroot %{buildroot} \
     --unitdir %{_unitdir} \
+    --python %{python_bin} \
     --expect-version %{version}
 
 %pre

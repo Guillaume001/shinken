@@ -25,6 +25,7 @@ override_dh_auto_install:
 	# files.
 	packaging/stage.sh --buildroot $(CURDIR)/debian/tmp \
 		--unitdir /lib/systemd/system \
+		--python /usr/bin/python3 \
 		--expect-version $(UPSTREAM_VERSION)
 
 override_dh_missing:

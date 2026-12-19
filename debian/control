@@ -9,24 +9,23 @@ Rules-Requires-Root: no
 
 Package: shinken
 Architecture: any
-# System requirements measured on the bundled prebuilt runtime (ELF
-# NEEDED entries + symbol versions): glibc >= 2.28 (AlmaLinux 8 has
-# exactly 2.28), libgcc-s1 (pydantic_core) and zlib1g. The runtime
-# vendors its own OpenSSL/libcurl/... (pycurl.libs), so no system
-# libcurl/libssl is needed. The private prefix is excluded from the
-# dh_shlibdeps scan (see debian/rules), hence the explicit list.
-Depends: ${misc:Depends}, libc6 (>= 2.28), libgcc-s1, zlib1g, adduser, systemd, logrotate
+# System requirements measured on the staged venv ELF objects (ldd):
+# libc6 >= 2.28 and zlib1g. pycurl's manylinux wheel vendors its own
+# OpenSSL/libcurl/... (pycurl.libs), so no system libcurl/libssl is
+# needed. The private prefix is excluded from the dh_shlibdeps scan
+# (see debian/rules), hence the explicit list. The interpreter comes
+# from the system: Debian 13 provides Python 3.13.
+Depends: ${misc:Depends}, python3 (>= 3.12), libc6 (>= 2.28), zlib1g, adduser, systemd, logrotate
 Description: flexible monitoring framework (Nagios-compatible), common files
  Shinken is a monitoring framework compatible with Nagios configuration
- and plugins. This package provides the common files: the bundled
- CPython 3.12 runtime, the Python dependencies pinned in uv.lock, the
- shinken library, the modules and plugins, and the shared configuration.
+ and plugins. This package provides the common files: the shinken
+ library, a lightweight virtualenv built on the system Python with the
+ dependencies pinned in uv.lock, the modules and plugins, and the
+ shared configuration.
  .
- The package is self-contained: it bundles a CPython 3.12 runtime
- (python-build-standalone) and the Python dependencies pinned in
- uv.lock, hash-verified at build time. It therefore does not depend on
- the distribution Python, which is older than the required Python 3.12
- on most supported targets.
+ The interpreter and OpenSSL come from the system Python (Debian 13
+ provides Python 3.13); only the Python dependencies are embedded,
+ hash-verified from uv.lock at build time.
  .
  Install the shinken-<daemon> packages for the daemons a server must
  run (arbiter, broker, poller, scheduler, receiver, reactionner); each

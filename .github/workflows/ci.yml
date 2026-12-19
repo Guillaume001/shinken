@@ -79,10 +79,13 @@ jobs:
         include:
           - target: el8
             image: almalinux:8
+            python_pkg: python3.12
           - target: el9
             image: almalinux:9
+            python_pkg: python3.12
           - target: el10
             image: almalinux:10
+            python_pkg: python3
     container:
       image: ${{ matrix.image }}
     steps:
@@ -92,7 +95,7 @@ jobs:
         # --allowerasing: the minimal AlmaLinux images ship curl-minimal,
         # which conflicts with the full curl package (dnf refuses the
         # install otherwise); let dnf replace it with curl.
-        run: dnf install -y --allowerasing rpm-build systemd curl ca-certificates
+        run: dnf install -y --allowerasing rpm-build systemd curl ca-certificates ${{ matrix.python_pkg }}
 
       - name: Install uv (pinned, sha256-verified)
         run: ci/install-uv.sh
@@ -137,7 +140,7 @@ jobs:
         # of any Architecture: any source package, so dpkg-checkbuilddeps
         # refuses to build without it even though nothing is compiled
         # here (the bundled runtime is prebuilt).
-        run: apt-get update && apt-get install -y --no-install-recommends dpkg-dev debhelper binutils build-essential curl ca-certificates
+        run: apt-get update && apt-get install -y --no-install-recommends dpkg-dev debhelper binutils build-essential curl ca-certificates python3
 
       - name: Install uv (pinned, sha256-verified)
         run: ci/install-uv.sh
