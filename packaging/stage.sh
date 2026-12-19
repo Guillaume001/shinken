@@ -24,7 +24,7 @@
 # Rationale for bundling a Python runtime: the project requires
 # Python >= 3.12, which no supported target ships in its repositories
 # as a single common version (AlmaLinux has 3.12 in AppStream on
-# 8.10/9 and as platform Python on 10, but Debian 11/12 ship 3.9/3.11),
+# 8.10/9 and as platform Python on 10, but Debian 12 ships 3.11),
 # so depending on a system Python would make the packages uninstallable
 # on most targets or require per-target variants. The bundled runtime
 # is the uv-managed python-build-standalone CPython, which is

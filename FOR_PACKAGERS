@@ -7,7 +7,7 @@ Ready-made recipes
 ------------------
 
 The repository ships complete packaging for the supported targets
-(AlmaLinux 8/9/10, Debian 11/12/13):
+(AlmaLinux 8/9/10, Debian 12/13):
 
 * ``packaging/README.rst``: design, layout and build instructions
 * ``packaging/stage.sh``: shared staging script used by both families

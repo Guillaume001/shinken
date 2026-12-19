@@ -28,7 +28,7 @@ Enable Shinken at boot
 ----------------------
 
 Shinken runs as systemd services on the supported targets (AlmaLinux
-8/9/10, Debian 11/12/13). Each daemon has its own unit; enable and
+8/9/10, Debian 12/13). Each daemon has its own unit; enable and
 start them with::
 
   systemctl enable --now shinken-arbiter shinken-scheduler \

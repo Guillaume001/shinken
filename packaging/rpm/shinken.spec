@@ -4,7 +4,7 @@
 # (python-build-standalone, fetched via uv) and the Python dependencies
 # pinned in uv.lock (hash-verified at build time). It therefore does
 # NOT depend on the distribution Python: although EL 8.10/9/10 provide
-# Python 3.12 (AppStream / platform Python), Debian 11/12 do not, and
+# Python 3.12 (AppStream / platform Python), Debian 12 does not, and
 # one spec builds for all targets.
 #
 # Build from a source checkout (root not required):

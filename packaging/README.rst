@@ -3,7 +3,7 @@ Shinken packaging
 
 This directory (plus the top-level ``debian/`` directory, required by
 the Debian tooling) builds self-contained Shinken packages for the
-supported targets: AlmaLinux 8/9/10 (RPM) and Debian 11/12/13 (deb).
+supported targets: AlmaLinux 8/9/10 (RPM) and Debian 12/13 (deb).
 
 Design
 ------
@@ -51,7 +51,7 @@ Path                             Content
 ``packaging/man/``               daemon man pages (installed gzipped in
                                  /usr/share/man/man8)
 ``packaging/rpm/shinken.spec``   RPM recipe (AlmaLinux 8/9/10)
-``debian/``                      Debian recipe (Debian 11/12/13)
+``debian/``                      Debian recipe (Debian 12/13)
 ===============================  ======================================
 
 Building a .deb

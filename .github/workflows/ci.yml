@@ -8,7 +8,7 @@
 #             each followed by an install smoke test on the target
 #             distribution (package install + arbiter configuration
 #             pre-flight check)
-#   deb       deb packages on Debian 11/12/13 (matrix of containers),
+#   deb       deb packages on Debian 12/13 (matrix of containers),
 #             same install smoke test
 #   sign      Sigstore keyless signature of every package (cosign
 #             sign-blob, OIDC token from GitHub, no key to manage)
@@ -113,7 +113,7 @@ jobs:
           name: rpm-${{ matrix.target }}
           path: packages/
 
-  # ---------- deb packages (Debian 11/12/13) ----------
+  # ---------- deb packages (Debian 12/13) ----------
 
   deb:
     name: deb ${{ matrix.target }}
@@ -121,8 +121,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - target: "11"
-            image: debian:11
           - target: "12"
             image: debian:12
           - target: "13"
