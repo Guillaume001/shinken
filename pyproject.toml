@@ -82,7 +82,6 @@ version = {attr = "shinken.bin.VERSION"}
 # Daemon entry points installed as scripts (the .py files in bin/ are
 # symlinks to these and are not installed separately).
 script-files = [
-    "bin/shinken",
     "bin/shinken-arbiter",
     "bin/shinken-broker",
     "bin/shinken-discovery",
