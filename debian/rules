@@ -1,0 +1,44 @@
+#!/usr/bin/make -f
+
+UPSTREAM_VERSION := $(shell sed -n 's/^VERSION = "\(.*\)"/\1/p' shinken/bin/__init__.py)
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	# Nothing to configure: packaging/stage.sh builds the wheel and
+	# stages the complete installation. There is no debhelper build
+	# system (the setup.py shim is not a distutils build).
+
+override_dh_auto_clean:
+	# See override_dh_auto_configure.
+
+override_dh_auto_build:
+	# Nothing to compile: the bundled CPython runtime is prebuilt
+	# (python-build-standalone) and the Python dependencies are
+	# installed from uv.lock by packaging/stage.sh.
+
+override_dh_auto_install:
+	packaging/stage.sh --buildroot $(CURDIR)/debian/shinken \
+		--unitdir /lib/systemd/system \
+		--expect-version $(UPSTREAM_VERSION)
+
+override_dh_auto_test:
+	# The unit test suite runs in the CI test stage (test/run_tests.sh),
+	# not during the package build.
+
+override_dh_shlibdeps:
+	# The bundled runtime under /usr/lib/shinken is prebuilt and
+	# self-contained (it vendors its own OpenSSL/libcurl/...): exclude
+	# it from the automatic shlibs scan. The exact system requirements
+	# (libc6 >= 2.28, libgcc-s1, zlib1g) are declared in debian/control.
+	dh_shlibdeps -Xusr/lib/shinken
+
+override_dh_makeshlibs:
+	# The bundled libraries are private to /usr/lib/shinken: they must
+	# not generate a shlibs file nor an ldconfig trigger.
+
+override_dh_strip:
+	# The bundled runtime is prebuilt: no debug symbols to extract,
+	# do not emit an automatic dbgsym package.
+	dh_strip --no-automatic-dbgsym

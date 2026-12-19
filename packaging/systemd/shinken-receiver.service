@@ -1,0 +1,19 @@
+[Unit]
+Description=Shinken Receiver
+Documentation=https://www.shinken-monitoring.org/
+After=network-online.target shinken-arbiter.service
+Wants=network-online.target
+
+[Service]
+Type=forking
+User=shinken
+Group=shinken
+ExecStart=/usr/bin/shinken-receiver -d -c /etc/shinken/daemons/receiverd.ini
+PIDFile=/run/shinken/receiverd.pid
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=30
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

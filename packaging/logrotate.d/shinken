@@ -1,0 +1,10 @@
+/var/log/shinken/*.log {
+    daily
+    missingok
+    rotate 52
+    notifempty
+    compress
+    delaycompress
+    create 640 shinken shinken
+    sharedscripts
+}

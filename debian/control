@@ -1,0 +1,28 @@
+Source: shinken
+Section: admin
+Priority: optional
+Maintainer: Shinken Developers <shinken-devel@lists.sourceforge.net>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+Homepage: https://www.shinken-monitoring.org
+Rules-Requires-Root: no
+
+Package: shinken
+Architecture: any
+# System requirements measured on the bundled prebuilt runtime (ELF
+# NEEDED entries + symbol versions): glibc >= 2.28 (AlmaLinux 8 has
+# exactly 2.28), libgcc-s1 (pydantic_core) and zlib1g. The runtime
+# vendors its own OpenSSL/libcurl/... (pycurl.libs), so no system
+# libcurl/libssl is needed. The private prefix is excluded from the
+# dh_shlibdeps scan (see debian/rules), hence the explicit list.
+Depends: ${misc:Depends}, libc6 (>= 2.28), libgcc-s1, zlib1g, adduser, systemd, logrotate
+Description: flexible monitoring framework (Nagios-compatible)
+ Shinken is a monitoring framework compatible with Nagios configuration
+ and plugins. This package provides the arbiter, scheduler, poller,
+ broker, reactionner and receiver daemons.
+ .
+ The package is self-contained: it bundles a CPython 3.13 runtime
+ (python-build-standalone) and the Python dependencies pinned in
+ uv.lock, hash-verified at build time. It therefore does not depend on
+ the distribution Python, which is older than the required Python 3.13
+ on most supported targets.

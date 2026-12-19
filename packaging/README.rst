@@ -1,0 +1,84 @@
+Shinken packaging
+=================
+
+This directory (plus the top-level ``debian/`` directory, required by
+the Debian tooling) builds self-contained Shinken packages for the
+supported targets: AlmaLinux 8/9/10 (RPM) and Debian 11/12/13 (deb).
+
+Design
+------
+
+No supported target ships Python >= 3.13 in its repositories (only
+Debian 13 does), so the packages do **not** depend on the distribution
+Python. Each package bundles:
+
+* a complete CPython 3.13 runtime (python-build-standalone, fetched via
+  ``uv python install``), installed at ``/usr/lib/shinken/python``;
+* Shinken itself (wheel built from this tree) and its Python
+  dependencies, installed into that runtime **from uv.lock**
+  (``uv export --locked`` + ``uv pip sync``): versions are pinned and
+  every hash is verified at build time;
+* the configuration in ``/etc/shinken`` (templates rendered for the
+  packaged paths), the modules in ``/usr/lib/shinken/modules`` and the
+  plugins in ``/usr/lib/shinken/libexec``;
+* systemd units (``packaging/systemd/``), a tmpfiles.d snippet creating
+  ``/run/shinken``, and a logrotate configuration.
+
+``/usr/bin/shinken-*`` are symlinks into the bundled runtime. The
+daemons run as the ``shinken`` system user, created by the package
+maintainer scripts.
+
+Both package families share the same staged content:
+``packaging/stage.sh`` does the whole staging into a build root, without
+requiring root (absolute references such as script shebangs are
+rewritten from the build root to the final prefix).
+
+Layout
+------
+
+===============================  ======================================
+Path                             Content
+===============================  ======================================
+``packaging/stage.sh``           shared staging script (see its header)
+``packaging/systemd/``           systemd units for the 6 daemons
+``packaging/tmpfiles.d/``        /run/shinken creation
+``packaging/logrotate.d/``       log rotation for /var/log/shinken
+``packaging/rpm/shinken.spec``   RPM recipe (AlmaLinux 8/9/10)
+``debian/``                      Debian recipe (Debian 11/12/13)
+===============================  ======================================
+
+Building a .deb
+---------------
+
+Requires ``debhelper`` (``apt install debhelper``) and ``uv`` on PATH::
+
+    dpkg-buildpackage -us -uc -b
+
+The package lands in the parent directory. The build needs no root
+(``Rules-Requires-Root: no``).
+
+Building an .rpm
+----------------
+
+Requires ``rpmbuild`` and ``uv`` on PATH::
+
+    mkdir -p ~/rpmbuild/SOURCES
+    git archive --format=tar.gz --prefix=shinken-3.0.0~rc1/ \
+        -o ~/rpmbuild/SOURCES/shinken-3.0.0~rc1.tar.gz HEAD
+    rpmbuild -bb packaging/rpm/shinken.spec
+
+The tarball name and top-level directory must match ``Name-Version``
+from the spec (``~`` is the rpm/deb "pre-release" marker:
+``3.0.0~rc1`` sorts before ``3.0.0``).
+
+Releasing a new version
+-----------------------
+
+Bump all three, the staging script fails the build on mismatch:
+
+1. ``VERSION`` in ``shinken/bin/__init__.py`` (e.g. ``3.0.0rc2``);
+2. ``Version:`` in ``packaging/rpm/shinken.spec`` (``3.0.0~rc2``);
+3. the top entry of ``debian/changelog`` (``3.0.0~rc2-1``).
+
+The GitLab CI builds the packages on every supported target (see
+``.gitlab-ci.yml``).

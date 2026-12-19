@@ -1,0 +1,19 @@
+[Unit]
+Description=Shinken Broker
+Documentation=https://www.shinken-monitoring.org/
+After=network-online.target shinken-arbiter.service
+Wants=network-online.target
+
+[Service]
+Type=forking
+User=shinken
+Group=shinken
+ExecStart=/usr/bin/shinken-broker -d -c /etc/shinken/daemons/brokerd.ini
+PIDFile=/run/shinken/brokerd.pid
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=30
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

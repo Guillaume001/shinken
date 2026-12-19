@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    purge)
+        # Configuration in /etc/shinken is handled by dpkg as
+        # conffiles; user data in /var/lib/shinken and logs are kept.
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

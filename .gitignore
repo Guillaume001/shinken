@@ -51,3 +51,11 @@ test/tmp/.cov*
 # Pbr
 pbr-*.egg/
 
+# Debian package build artifacts (outputs land in the parent directory)
+debian/shinken/
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/*.substvars
+
+debian/*.debhelper

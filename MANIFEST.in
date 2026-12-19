@@ -8,6 +8,8 @@ recursive-include doc *.*
 recursive-include cli *.*
 recursive-include share *.*
 recursive-include inventory *.*
+recursive-include packaging *
+recursive-include debian *
 include test *.py *.txt
 global-exclude .git *.pyc *.pyo
 global-exclude .debug .pid .exe *~

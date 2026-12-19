@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    configure)
+        # System user running the daemons (see the systemd units).
+        if ! getent group shinken >/dev/null; then
+            addgroup --system shinken
+        fi
+        if ! getent passwd shinken >/dev/null; then
+            adduser --system --ingroup shinken --home /var/lib/shinken \
+                --no-create-home --disabled-login \
+                --gecos "Shinken monitoring daemon" shinken
+        fi
+        chown shinken:shinken /var/lib/shinken /var/log/shinken
+        if [ -d /run/systemd/system ]; then
+            systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf
+        fi
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

@@ -1,0 +1,19 @@
+[Unit]
+Description=Shinken Arbiter
+Documentation=https://www.shinken-monitoring.org/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+User=shinken
+Group=shinken
+ExecStart=/usr/bin/shinken-arbiter -d -c /etc/shinken/shinken.cfg
+PIDFile=/run/shinken/arbiterd.pid
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=30
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target
