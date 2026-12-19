@@ -74,25 +74,5 @@ Let use our linux-smnp sample:
   * author -> Maintainer of package
   * contributors -> People, who makes changes in this package
   * repository -> Repo with source code
-  * keywords -> Help for search via shinken CLI or shinken.io website
+  * keywords -> Keywords describing the pack
   * dependencies -> Describe versions of software need to all works okay. Can provide any strings, besides shinken version
-
-  
-How to share the zip pack to the community website? 
-====================================================
-
-The community website is available at `shinken.io`_. You will need an account to share your zip packs or retrive some new from others community members. After register put your API key from `shinken.io/~`_ to ~/shinken.ini file.
-
-Now you can push packages:
-  
-::
-
-  cd my-package
-  shinken publish
-
-
-After 5 minutes you can see your new or updated package on `shinken.io`_ main page.
-
-.. _shinken.io: http://shinken.io
-.. _shinken.io/~: http://shinken.io/~
-.. _Shinken community website: http://shinken.io

@@ -418,7 +418,7 @@ class Broker(BaseSatellite):
         else:
             name = 'Unnamed broker'
         self.name = name
-        props_to_get = ['broks_batch', 'api_key', 'secret', 'http_proxy',
+        props_to_get = ['broks_batch',
                         'statsd_host', 'statsd_port', 'statsd_prefix',
                         'statsd_enabled', 'statsd_interval', 'statsd_types',
                         'statsd_pattern']
@@ -437,9 +437,6 @@ class Broker(BaseSatellite):
         # We got a name so we can update the logger and the stats global objects
         logger.load_obj(self, name)
         statsmgr.register(self, name, 'broker',
-                          api_key=self.api_key,
-                          secret=self.secret,
-                          http_proxy=self.http_proxy,
                           statsd_host=self.statsd_host,
                           statsd_port=self.statsd_port,
                           statsd_prefix=self.statsd_prefix,

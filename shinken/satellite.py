@@ -1014,10 +1014,6 @@ class Satellite(BaseSatellite):
             name = 'Unnamed satellite'
             service = 'unknown'
         self.name = name
-        # kernel.io part
-        self.api_key = g_conf['api_key']
-        self.secret = g_conf['secret']
-        self.http_proxy = g_conf['http_proxy']
         # local statsd
         self.statsd_host = g_conf['statsd_host']
         self.statsd_port = g_conf['statsd_port']
@@ -1038,9 +1034,6 @@ class Satellite(BaseSatellite):
 
         # we got a name, we can now say it to our statsmgr
         statsmgr.register(self, self.name, service,
-                          api_key=self.api_key,
-                          secret=self.secret,
-                          http_proxy=self.http_proxy,
                           statsd_host=self.statsd_host,
                           statsd_port=self.statsd_port,
                           statsd_prefix=self.statsd_prefix,

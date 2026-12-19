@@ -791,7 +791,6 @@ class Daemon(object):
         # We can start our stats thread but after the double fork() call and if we are not in
         # a test launch (time.time() is hooked and will do BIG problems there)
         if not fake:
-            statsmgr.launch_reaper_thread()
             statsmgr.launch_harvester_thread()
 
         # Now start the http_daemon thread

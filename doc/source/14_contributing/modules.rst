@@ -48,23 +48,3 @@ The package.json is like this:
     },
     "license": "AGPL"
   }
-
-
-How to publish it 
-==================
-
-Before publishing, you must register an account on `shinken.io`_. Then on your account page on `shinken.io/~`_ you will got your **api_key**. Put it on your ~/.shinken.ini.
-
-Then you can :
-  
-::
-
-  cd  my-package
-  shinken publish
-
-
-That's all :)
-
-.. _shinken.io/~: http://shinken.io/~
-.. _github.com/shinken-monitoring/mod-ip-tag: https://github.com/shinken-monitoring/mod-ip-tag
-.. _shinken.io: http://shinken.io

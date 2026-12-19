@@ -1344,41 +1344,6 @@ Example:
 This is the pager number (or pager email gateway) for the administrator of the local machine (i.e. the one that Shinken is running on). The pager number/address can be used in notification commands by using the $ADMINPAGER$ :ref:`macro <thebasics/macros>`.
 
 
-Shinken.io api_key
------------------------------
-
-Format:
-
-::
-
-  api_key=<api_key>
-
-Example:
-
-::
-
-  api_key=AZERTYUIOP
-
-This is the api_key/scret to exchange with shinken.io and especially the kernel.shinken.io service that will print your shinken metrics. To enable it you must fill the api_key and secret parameters. You must register to http://shinken.io and look at your profile http://shinken.io/~ for your api_key and your secret.
-
-
-Shinken.io secret
------------------------------
-
-Format:
-
-::
-
-  secret=<secret>
-
-Example:
-
-::
-
-  secret=QSDFGHJ
-
-This is the api_key/scret to exchange with shinken.io and especially the kernel.shinken.io service that will print your shinken metrics. To enable it you must fill the api_key and secret parameters. You must register to http://shinken.io and look at your profile http://shinken.io/~ for your api_key and your secret.
-
 .. _configuration/configmain-advanced#statsd:
 
 Statsd host

@@ -1,6 +1,6 @@
 [Unit]
 Description="Shinken - a modern, Nagios compatible monitoring framework"
-Documentation=http://www.shinken.io/
+Documentation=https://www.shinken-monitoring.org/
 Requires=network-online.target
 After=network-online.target
 

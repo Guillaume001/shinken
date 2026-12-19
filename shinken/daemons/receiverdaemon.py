@@ -180,9 +180,6 @@ class Receiver(Satellite):
         else:
             name = 'Unnamed receiver'
         self.name = name
-        self.api_key = conf['global']['api_key']
-        self.secret = conf['global']['secret']
-        self.http_proxy = conf['global']['http_proxy']
         self.statsd_host = conf['global']['statsd_host']
         self.statsd_port = conf['global']['statsd_port']
         self.statsd_prefix = conf['global']['statsd_prefix']
@@ -202,9 +199,6 @@ class Receiver(Satellite):
             free_memory()
 
         statsmgr.register(self, self.name, 'receiver',
-                          api_key=self.api_key,
-                          secret=self.secret,
-                          http_proxy=self.http_proxy,
                           statsd_host=self.statsd_host,
                           statsd_port=self.statsd_port,
                           statsd_prefix=self.statsd_prefix,
