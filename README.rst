@@ -13,18 +13,29 @@ Python. Its main goal is to give users a flexible architecture for
 their monitoring system that is designed to scale to large environments.
 
 Shinken is backwards-compatible with the Nagios configuration standard
-and plugins. It works on any operating system and architecture that
-supports Python, which includes Windows, GNU/Linux and FreeBSD.
+and plugins. It runs on GNU/Linux; the supported build targets are
+AlmaLinux 8/9/10 and Debian 11/12/13.
 
 Requirements
 ============
 
-See the `Documentation`__ 
+Shinken requires **Python 3.13 or newer**. On the supported targets
+this Python is installed alongside the system Python, for example with
+`uv <https://docs.astral.sh/uv/>`_ or python-build-standalone.
 
-__ https://shinken.readthedocs.org/en/latest/02_gettingstarted/installations/shinken-installation.html#requirements
+Python dependencies are declared in ``pyproject.toml`` (minimum
+versions) and pinned **with their hashes** in ``uv.lock``:
 
-There are mandatory and conditional requirements for the installation
-methods which are described below.
+* ``uv sync`` creates the environment from the lock file and verifies
+  the hash of every downloaded artifact
+* ``uv sync --group dev`` also installs the development/test
+  dependencies (PEP 735 dependency group)
+* ``uv lock --upgrade`` deliberately refreshes the lock file when
+  dependencies change — review the diff before committing it
+* ``uv sync --locked`` fails if the lock file is out of sync with
+  ``pyproject.toml`` (use it in CI)
+
+Building the package (wheel/sdist) is done with ``uv build``.
 
 
 Installing Shinken
@@ -39,9 +50,10 @@ __ https://shinken.readthedocs.org/en/latest/02_gettingstarted/installations/shi
 Update
 ------
 
-Launch:
+From a source checkout, re-sync the environment (installs the project
+in editable mode plus the locked dependencies)::
 
-  python setup.py install --update
+  uv sync --group dev
 
 It will only update the shinken lib and scripts, but won't touch your current configuration
 

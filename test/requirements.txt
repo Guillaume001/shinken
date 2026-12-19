@@ -1,6 +1,0 @@
-# Requirements dedicated to tests.
-# Runtime dependencies come from the package itself (pyproject.toml).
-# Tests run with the stdlib unittest runner (nose is dead and
-# incompatible with Python 3.12+).
-mock
-requests
