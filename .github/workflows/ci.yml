@@ -131,7 +131,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install build dependencies
-        run: apt-get update && apt-get install -y --no-install-recommends dpkg-dev debhelper binutils curl ca-certificates
+        # build-essential: dpkg >= 1.22 (Debian 13) injects
+        # build-essential:native into the effective build dependencies
+        # of any Architecture: any source package, so dpkg-checkbuilddeps
+        # refuses to build without it even though nothing is compiled
+        # here (the bundled runtime is prebuilt).
+        run: apt-get update && apt-get install -y --no-install-recommends dpkg-dev debhelper binutils build-essential curl ca-certificates
 
       - name: Install uv (pinned, sha256-verified)
         run: ci/install-uv.sh
