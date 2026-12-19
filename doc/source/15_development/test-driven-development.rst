@@ -113,7 +113,8 @@ before running the next one, and exits non-zero if any test fails.
 Continuous integration
 ----------------------
 
-The GitLab CI (``.gitlab-ci.yml``) runs on every push and merge request:
+GitHub Actions (``.github/workflows/ci.yml``) runs on every push and
+pull request:
 
 * the unit test suite on **Python 3.12, 3.13 and 3.14** (``test:py312``,
   ``test:py313`` and ``test:py314`` jobs), with dependencies installed

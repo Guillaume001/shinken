@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Install the pinned uv binary, sha256-verified.
 #
-# Used by the GitLab CI jobs (tests and package builds) so every job
-# runs the exact same uv, verified against known-good hashes. To bump
-# uv, change UV_VERSION below AND update the hashes (fetch the
+# Used by the CI jobs (GitHub Actions, .github/workflows/ci.yml) so
+# every job runs the exact same uv, verified against known-good hashes.
+# To bump uv, change UV_VERSION below AND update the hashes (fetch the
 # release tarballs from
 # https://github.com/astral-sh/uv/releases and sha256sum them).
 #
 # Environment:
 #   UV_VERSION    uv version to install (default: the pinned one below)
 #   INSTALL_DIR   installation directory (default: /usr/local/bin,
-#                 override for non-root use)
+#                 override for non-root use, e.g. $HOME/.local/bin)
 
 set -euo pipefail
 
@@ -36,6 +36,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 echo "install-uv.sh: installing uv ${UV_VERSION} (${arch}) from ${url}"
+mkdir -p "$INSTALL_DIR"
 curl -fsSL -o "$tmp/uv.tar.gz" "$url"
 echo "$SHA256  $tmp/uv.tar.gz" | sha256sum -c -
 tar -xzf "$tmp/uv.tar.gz" -C "$tmp"

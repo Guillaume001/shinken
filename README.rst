@@ -43,8 +43,8 @@ Packages
 --------
 
 Self-contained **deb** (Debian 11/12/13) and **rpm** (AlmaLinux 8/9/10)
-packages are built by the GitLab CI (``.gitlab-ci.yml``) and available
-as pipeline artifacts. They bundle their own CPython 3.12 runtime and
+packages are built by GitHub Actions (``.github/workflows/ci.yml``)
+and available as workflow artifacts. They bundle their own CPython 3.12 runtime and
 the dependencies pinned in ``uv.lock``, so they do not depend on the
 distribution Python. See ``packaging/README.rst`` to build them
 yourself.
@@ -121,8 +121,8 @@ Run the unit test suite locally::
   uv sync --group dev
   test/run_tests.sh
 
-The GitLab CI (``.gitlab-ci.yml``) runs the suite on Python 3.12,
-3.13 and 3.14 and builds the deb/rpm packages on every supported target, each
+GitHub Actions (``.github/workflows/ci.yml``) runs the suite on
+Python 3.12, 3.13 and 3.14 and builds the deb/rpm packages on every supported target, each
 followed by an install smoke test. See
 ``doc/source/15_development/test-driven-development.rst`` for details.
 

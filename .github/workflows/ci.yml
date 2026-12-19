@@ -1,0 +1,148 @@
+# Shinken CI — GitHub Actions.
+#
+# Jobs:
+#   test      unit test suite on Python 3.12, 3.13 and 3.14 (matrix),
+#             dependencies installed from uv.lock (uv sync --locked:
+#             pinned versions, verified hashes)
+#   rpm       rpm packages on AlmaLinux 8/9/10 (matrix of containers),
+#             each followed by an install smoke test on the target
+#             distribution (package install + arbiter configuration
+#             pre-flight check)
+#   deb       deb packages on Debian 11/12/13 (matrix of containers),
+#             same install smoke test
+#
+# Supply chain:
+#   - uv is pinned and sha256-verified by ci/install-uv.sh
+#   - Python dependencies come from uv.lock only (hash-verified)
+#   - deb and rpm contents are staged by the same packaging/stage.sh
+#   - the rpm source tarball is built by packaging/make-source-tarball.sh
+#     (no git required inside the build containers)
+#
+# Runners: GitHub-hosted (ubuntu-latest); the package jobs run in the
+# target distribution containers, no extra privileges needed.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------- tests ----------
+
+  test:
+    name: test py${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends curl ca-certificates procps iputils-ping
+
+      - name: Install uv (pinned, sha256-verified)
+        run: |
+          INSTALL_DIR="$HOME/.local/bin" ci/install-uv.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install Python and the locked dependencies
+        run: |
+          uv python install "${{ matrix.python-version }}"
+          # --locked: fail if uv.lock drifted from pyproject.toml; the
+          # install itself verifies every package hash from the lock.
+          uv sync --locked --group dev --python "${{ matrix.python-version }}"
+
+      - name: Run the unit test suite
+        run: test/run_tests.sh
+
+  # ---------- rpm packages (AlmaLinux 8/9/10) ----------
+
+  rpm:
+    name: rpm ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - target: el8
+            image: almalinux:8
+          - target: el9
+            image: almalinux:9
+          - target: el10
+            image: almalinux:10
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: dnf install -y rpm-build systemd curl ca-certificates
+
+      - name: Install uv (pinned, sha256-verified)
+        run: ci/install-uv.sh
+
+      - name: Build the rpm
+        run: |
+          mkdir -p .rpmbuild/SOURCES
+          packaging/make-source-tarball.sh .rpmbuild/SOURCES
+          # stage.sh (invoked by the spec) fails if the spec version and
+          # shinken/bin/__init__.py VERSION disagree.
+          rpmbuild -bb --define "_topdir $PWD/.rpmbuild" packaging/rpm/shinken.spec
+          mkdir -p packages && cp .rpmbuild/RPMS/*/*.rpm packages/
+
+      - name: Install smoke test on the target distribution
+        run: |
+          dnf install -y packages/*.rpm
+          /usr/bin/shinken-arbiter -v -c /etc/shinken/shinken.cfg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm-${{ matrix.target }}
+          path: packages/
+
+  # ---------- deb packages (Debian 11/12/13) ----------
+
+  deb:
+    name: deb ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - target: "11"
+            image: debian:11
+          - target: "12"
+            image: debian:12
+          - target: "13"
+            image: debian:13
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: apt-get update && apt-get install -y --no-install-recommends dpkg-dev debhelper binutils curl ca-certificates
+
+      - name: Install uv (pinned, sha256-verified)
+        run: ci/install-uv.sh
+
+      - name: Build the deb
+        run: |
+          dpkg-buildpackage -us -uc -b
+          # dpkg-buildpackage outputs to the parent directory; collect
+          # the artifacts inside the workspace.
+          mkdir -p packages && mv ../*.deb ../*.buildinfo ../*.changes packages/
+
+      - name: Install smoke test on the target distribution
+        run: |
+          dpkg -i packages/*.deb || apt-get install -f -y
+          /usr/bin/shinken-arbiter -v -c /etc/shinken/shinken.cfg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-${{ matrix.target }}
+          path: packages/
