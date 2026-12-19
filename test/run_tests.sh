@@ -51,7 +51,12 @@ cleanup() {
     # is the relative "etc/", never the packaged /etc/shinken. This
     # pattern cannot match this script or the test processes themselves
     # (their cmdline is "python test_xxx.py").
-    pkill -f 'bin/shinken-[a-z]+\.py -c etc/' 2>/dev/null
+    #
+    # SIGKILL, not SIGTERM: the arbiter can survive SIGTERM (its
+    # shutdown path spins instead of exiting when its HTTP port is
+    # already taken), so a graceful kill leaves the residue holding the
+    # port for the next test.
+    pkill -9 -f 'bin/shinken-[a-z]+\.py -c etc/' 2>/dev/null
     return 0
 }
 
