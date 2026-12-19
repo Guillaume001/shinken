@@ -175,15 +175,21 @@ if os.getenv("VIRTUAL_ENV"):
 #
 ###############################################################################
 
+# All supported targets (AlmaLinux 8/9/10, Debian 11/12/13) are
+# systemd; the SysV init scripts were removed. Other init systems get
+# no init files. The packages ship their own units (packaging/systemd/).
+init_files = []
+default_files = []
+data_files = []
 if get_init_system() == "systemd":
     init_files = [
         'bin/systemd/shinken-%s.service.in' % service
         for service in shinken_services
     ]
-    data_files = [(
+    data_files.append((
         os.path.join(default_paths['examples'], 'systemd'),
         init_files
-    )]
+    ))
     default_files = [
         'bin/default/shinken-%s.in' % service
         for service in shinken_services
@@ -192,23 +198,6 @@ if get_init_system() == "systemd":
         os.path.join(default_paths['examples'], 'default'),
         default_files
     ))
-elif get_init_system() == "sysv":
-    init_files = ['bin/init.d/shinken.in']
-    init_files.extend([
-        'bin/init.d/shinken-%s' % service for service in shinken_services
-    ])
-    data_files = [(
-        os.path.join(default_paths['examples'], 'init.d'),
-        init_files
-    )]
-    # warning: The default file will be generated a bit later
-    default_files = ['bin/default/shinken.in']
-    data_files.append((
-        os.path.join(default_paths['examples'], 'default'),
-        default_files
-    ))
-else:
-    data_files = []
 
 ###############################################################################
 #
@@ -439,8 +428,8 @@ class post_install(Command):
 
     def install_init_files(self):
         """
-        Installs the init scripts or systemd unit files. When unit files
-        get modified, takes care to reload daemon files.
+        Installs the systemd unit files. When unit files get modified,
+        takes care to reload daemon files.
         """
         systemd_reload = False
         for filename in [os.path.basename(i) for i in init_files]:
@@ -453,18 +442,6 @@ class post_install(Command):
                 init_dir = '/etc/systemd/system'
                 self.mkpath(init_dir)
                 self.copy_file(init_src, init_dir)
-            elif get_init_system() == "sysv":
-                init_src = re.sub(r'\.in$', '', os.path.join(
-                    default_paths['examples'],
-                    'init.d',
-                    filename))
-                init_dir = default_paths['sysv']
-                self.mkpath(init_dir)
-                init_file = re.sub(r'\.in$', '', os.path.join(
-                    init_dir,
-                    filename))
-                self.copy_file(init_src, init_dir)
-                os.chmod(init_file, 0o0755)
         if systemd_reload:
             self.spawn(["systemctl", "daemon-reload"])
 
