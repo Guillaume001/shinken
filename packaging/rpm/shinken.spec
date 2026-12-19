@@ -1,11 +1,18 @@
-# Shinken RPM package.
+# Shinken RPM packages.
 #
-# Self-contained package: it bundles a CPython 3.12 runtime
-# (python-build-standalone, fetched via uv) and the Python dependencies
-# pinned in uv.lock (hash-verified at build time). It therefore does
-# NOT depend on the distribution Python: although EL 8.10/9/10 provide
-# Python 3.12 (AppStream / platform Python), Debian 12 does not, and
-# one spec builds for all targets.
+# Self-contained packages: the shinken package bundles a CPython 3.12
+# runtime (python-build-standalone, fetched via uv) and the Python
+# dependencies pinned in uv.lock (hash-verified at build time). It
+# therefore does NOT depend on the distribution Python: although EL
+# 8.10/9/10 provide Python 3.12 (AppStream / platform Python),
+# Debian 12 does not, and one spec builds for all targets.
+#
+# The package set is split by daemon, like the historic Shinken
+# packaging: shinken holds the common files (runtime, libraries,
+# shared configuration) and each shinken-<daemon> subpackage carries
+# one daemon's systemd unit, configuration and command symlink, and
+# requires the common package. Install only the daemons a given
+# server must run.
 #
 # Build from a source checkout (root not required):
 #   mkdir -p ~/rpmbuild/SOURCES
@@ -45,7 +52,7 @@
 Name:           shinken
 Version:        3.0.0~rc1
 Release:        1%{?dist}
-Summary:        Flexible monitoring framework (Nagios-compatible)
+Summary:        Flexible monitoring framework (Nagios-compatible), common files
 
 License:        AGPL-3.0-or-later
 URL:            https://www.shinken-monitoring.org
@@ -64,16 +71,18 @@ Requires:       zlib
 Requires:       systemd
 Requires:       logrotate
 Requires(pre):  shadow-utils
-%{?systemd_requires}
 
 %description
 Shinken is a monitoring framework compatible with Nagios configuration
-and plugins. This package provides the arbiter, scheduler, poller,
-broker, reactionner and receiver daemons.
-
-The package is self-contained: it bundles a CPython 3.12 runtime and
-the Python dependencies pinned in uv.lock, so it runs on any supported
+and plugins. This package provides the common files: the bundled
+CPython 3.12 runtime, the Python dependencies pinned in uv.lock, the
+shinken library, the modules and plugins, and the shared
+configuration. It is self-contained, so it runs on any supported
 target regardless of the system Python version.
+
+Install the shinken-<daemon> subpackages for the daemons a server
+must run (arbiter, broker, poller, scheduler, receiver, reactionner);
+each of them requires this package.
 
 %prep
 %setup -q -n %{name}-%{version}
@@ -100,28 +109,210 @@ exit 0
 %post
 chown nagios:nagios /var/lib/shinken /var/log/shinken
 systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
-%systemd_post shinken-arbiter.service shinken-broker.service shinken-scheduler.service shinken-poller.service shinken-reactionner.service shinken-receiver.service
-
-%preun
-%systemd_preun shinken-arbiter.service shinken-broker.service shinken-scheduler.service shinken-poller.service shinken-reactionner.service shinken-receiver.service
-
-%postun
-%systemd_postun shinken-arbiter.service shinken-broker.service shinken-scheduler.service shinken-poller.service shinken-reactionner.service shinken-receiver.service
 
 %files
 %license COPYING
-%{_prefix}/bin/shinken*
+%{_prefix}/bin/shinken
+%{_prefix}/bin/shinken-discovery
 %{_prefix}/lib/shinken/
-%{_unitdir}/shinken-*.service
 %{_prefix}/lib/tmpfiles.d/shinken.conf
 %config(noreplace) /etc/logrotate.d/shinken
-%config(noreplace) /etc/shinken/
-/usr/share/man/man8/shinken-*.8.gz
+%dir /etc/shinken
+%config(noreplace) /etc/shinken/shinken.cfg
+%config(noreplace) /etc/shinken/dev.cfg
+%config(noreplace) /etc/shinken/sample.cfg
+%config(noreplace) /etc/shinken/certs/
+%config(noreplace) /etc/shinken/commands/
+%config(noreplace) /etc/shinken/contactgroups/
+%config(noreplace) /etc/shinken/contacts/
+%config(noreplace) /etc/shinken/dependencies/
+%config(noreplace) /etc/shinken/discovery/
+%config(noreplace) /etc/shinken/escalations/
+%config(noreplace) /etc/shinken/hostgroups/
+%config(noreplace) /etc/shinken/hosts/
+%config(noreplace) /etc/shinken/modules/
+%config(noreplace) /etc/shinken/notificationways/
+%config(noreplace) /etc/shinken/packs/
+%config(noreplace) /etc/shinken/realms/
+%config(noreplace) /etc/shinken/resource.d/
+%config(noreplace) /etc/shinken/sample/
+%config(noreplace) /etc/shinken/servicegroups/
+%config(noreplace) /etc/shinken/services/
+%config(noreplace) /etc/shinken/templates/
+%config(noreplace) /etc/shinken/timeperiods/
+%dir /etc/shinken/daemons
+/usr/share/man/man8/shinken-discovery.8.gz
 %dir /var/lib/shinken
 %dir /var/log/shinken
 
+# ---------------------------------------------------------------------------
+# Daemon subpackages. Each one carries a single daemon's systemd unit,
+# configuration, command symlink and man page, and requires the common
+# shinken package. The systemd scriptlets are per-subpackage so that
+# installing/removing one daemon only manages its own unit.
+# ---------------------------------------------------------------------------
+
+%package arbiter
+Summary:        Shinken arbiter daemon (configuration dispatch, high availability)
+Requires:       %{name} = %{version}-%{release}
+Requires:       systemd
+%{?systemd_requires}
+
+%description arbiter
+The Shinken arbiter reads the configuration, splits it into parts and
+dispatches them to the schedulers; it also handles high availability.
+
+%post arbiter
+%systemd_post shinken-arbiter.service
+
+%preun arbiter
+%systemd_preun shinken-arbiter.service
+
+%postun arbiter
+%systemd_postun shinken-arbiter.service
+
+%files arbiter
+%{_unitdir}/shinken-arbiter.service
+%{_prefix}/bin/shinken-arbiter
+%config(noreplace) /etc/shinken/arbiters/
+/usr/share/man/man8/shinken-arbiter.8.gz
+
+%package broker
+Summary:        Shinken broker daemon (monitoring data and modules)
+Requires:       %{name} = %{version}-%{release}
+Requires:       systemd
+%{?systemd_requires}
+
+%description broker
+The Shinken broker gets the monitoring data from the schedulers and
+manages the output modules (logs, status databases, frontends...).
+
+%post broker
+%systemd_post shinken-broker.service
+
+%preun broker
+%systemd_preun shinken-broker.service
+
+%postun broker
+%systemd_postun shinken-broker.service
+
+%files broker
+%{_unitdir}/shinken-broker.service
+%{_prefix}/bin/shinken-broker
+%config(noreplace) /etc/shinken/brokers/
+%config(noreplace) /etc/shinken/daemons/brokerd.ini
+/usr/share/man/man8/shinken-broker.8.gz
+
+%package poller
+Summary:        Shinken poller daemon (executes the check plugins)
+Requires:       %{name} = %{version}-%{release}
+Requires:       systemd
+%{?systemd_requires}
+
+%description poller
+The Shinken poller executes the monitoring plugins (the checks)
+ordered by the schedulers and returns the results.
+
+%post poller
+%systemd_post shinken-poller.service
+
+%preun poller
+%systemd_preun shinken-poller.service
+
+%postun poller
+%systemd_postun shinken-poller.service
+
+%files poller
+%{_unitdir}/shinken-poller.service
+%{_prefix}/bin/shinken-poller
+%config(noreplace) /etc/shinken/pollers/
+%config(noreplace) /etc/shinken/daemons/pollerd.ini
+/usr/share/man/man8/shinken-poller.8.gz
+
+%package scheduler
+Summary:        Shinken scheduler daemon (orchestrates checks and notifications)
+Requires:       %{name} = %{version}-%{release}
+Requires:       systemd
+%{?systemd_requires}
+
+%description scheduler
+The Shinken scheduler orchestrates the checks and the notifications
+for the hosts and services it is responsible for.
+
+%post scheduler
+%systemd_post shinken-scheduler.service
+
+%preun scheduler
+%systemd_preun shinken-scheduler.service
+
+%postun scheduler
+%systemd_postun shinken-scheduler.service
+
+%files scheduler
+%{_unitdir}/shinken-scheduler.service
+%{_prefix}/bin/shinken-scheduler
+%config(noreplace) /etc/shinken/schedulers/
+%config(noreplace) /etc/shinken/daemons/schedulerd.ini
+/usr/share/man/man8/shinken-scheduler.8.gz
+
+%package receiver
+Summary:        Shinken receiver daemon (passive check results)
+Requires:       %{name} = %{version}-%{release}
+Requires:       systemd
+%{?systemd_requires}
+
+%description receiver
+The Shinken receiver collects passive check results (NSCA and similar
+feeds) and forwards them to the arbiters.
+
+%post receiver
+%systemd_post shinken-receiver.service
+
+%preun receiver
+%systemd_preun shinken-receiver.service
+
+%postun receiver
+%systemd_postun shinken-receiver.service
+
+%files receiver
+%{_unitdir}/shinken-receiver.service
+%{_prefix}/bin/shinken-receiver
+%config(noreplace) /etc/shinken/receivers/
+%config(noreplace) /etc/shinken/daemons/receiverd.ini
+/usr/share/man/man8/shinken-receiver.8.gz
+
+%package reactionner
+Summary:        Shinken reactionner daemon (notifications and event handlers)
+Requires:       %{name} = %{version}-%{release}
+Requires:       systemd
+%{?systemd_requires}
+
+%description reactionner
+The Shinken reactionner executes the notification commands and the
+event handlers ordered by the schedulers.
+
+%post reactionner
+%systemd_post shinken-reactionner.service
+
+%preun reactionner
+%systemd_preun shinken-reactionner.service
+
+%postun reactionner
+%systemd_postun shinken-reactionner.service
+
+%files reactionner
+%{_unitdir}/shinken-reactionner.service
+%{_prefix}/bin/shinken-reactionner
+%config(noreplace) /etc/shinken/reactionners/
+%config(noreplace) /etc/shinken/daemons/reactionnerd.ini
+/usr/share/man/man8/shinken-reactionner.8.gz
+
 %changelog
 * Sat Dec 19 2026 Shinken Developers <shinken-devel@lists.sourceforge.net> - 3.0.0~rc1-1
-- Initial packaged release: self-contained CPython 3.12 runtime,
-  dependencies pinned and hash-verified from uv.lock, systemd units,
-  tmpfiles.d and logrotate configuration.
+- Self-contained CPython 3.12 runtime, dependencies pinned and
+  hash-verified from uv.lock, tmpfiles.d and logrotate configuration.
+- Split by daemon: shinken holds the common files (bundled runtime,
+  library, shared configuration) and each shinken-<daemon> subpackage
+  carries one daemon's systemd unit, configuration, command symlink
+  and man page, requiring the common package. Systemd scriptlets are
+  per-subpackage.
