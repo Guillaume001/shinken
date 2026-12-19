@@ -81,6 +81,13 @@ script-files = [
 ]
 
 [tool.setuptools.packages.find]
+# Only the shinken library is a Python package. Without an explicit
+# include (and with the default namespaces = true) every directory of
+# the repository (bin/, etc/, doc/, test/, ...) is treated as a
+# namespace package and the whole repo ends up installed into
+# site-packages by the wheel.
+include = ["shinken*"]
+namespaces = false
 exclude = [
     "shinken.webui",
     "shinken.webui.bottlecole",
