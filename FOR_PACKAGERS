@@ -1,88 +1,56 @@
-=== THANKS :) ====
-Hi,
+Packaging Shinken
+=================
 
-First of all: THANKS for trying to make a package of Shinken :)
+Thanks for packaging Shinken :)
 
-I try to make the setup.py useful to you. It will install the shinken
-library to the classic python way (in site-package).
+Ready-made recipes
+------------------
 
-=== Requirements ===
-You will need Python >=2.6
+The repository ships complete packaging for the supported targets
+(AlmaLinux 8/9/10, Debian 11/12/13):
 
-You will need the pycurl lib too. It must already have a package. If not, take it from pypi (easy_install)
+* ``packaging/README.rst``: design, layout and build instructions
+* ``packaging/stage.sh``: shared staging script used by both families
+* ``packaging/rpm/shinken.spec``: RPM recipe
+* ``debian/``: Debian recipe (debhelper)
+* ``.gitlab-ci.yml``: builds all of them on every push, with an
+  install smoke test on each target distribution
 
+The packages are self-contained: they bundle a CPython 3.13 runtime
+(python-build-standalone) and the Python dependencies pinned in
+``uv.lock`` (hash-verified at build time), so they do not depend on
+the distribution Python.
 
+Building a package yourself
+---------------------------
 
-=== First install, to skip the install script ===
+See ``packaging/README.rst``. In short::
 
-* Create a user account and a group for shinken on your system (not necessary if using install script)::
+  # deb (requires debhelper + uv on PATH)
+  dpkg-buildpackage -us -uc -b
 
-   useradd --user-group shinken
-   usermod --lock shinken
+  # rpm (requires rpmbuild + uv on PATH)
+  git archive --format=tar.gz --prefix=shinken-3.0.0~rc1/ \
+      -o ~/rpmbuild/SOURCES/shinken-3.0.0~rc1.tar.gz HEAD
+  rpmbuild -bb packaging/rpm/shinken.spec
 
-Install
--------
-In fact you can install the application by using the `setup.py` script.
-No compilation is needed!
-`setup.py` will install the shinken library in the python path, create the
-`/etc/shinken` and `/var/lib/shinken` directory (you can change them in
-the `setup.cfg` file before launching `setup.py`). You will
-need the `python-setuptools` package for it. Then just run::
+Keep the version in sync in three places (the build fails otherwise):
+``shinken/bin/__init__.py`` (VERSION), ``packaging/rpm/shinken.spec``
+(Version:) and ``debian/changelog`` (top entry).
 
-  sudo python setup.py install --install-scripts=/usr/bin/
+Source installs (not packages)
+------------------------------
 
-Update
-------
+Shinken requires Python 3.13+. From a source checkout::
 
-For this way you can launch ::
-    sudo python setup.py update --install-scripts=/usr/bin/
+  uv sync --group dev          # environment from uv.lock
+  uv build                     # wheel + sdist
 
-Remove
-------
-There is a script called clean.sh in the source directory for this task.
-It contains relative paths so it should be run from within the source dir.
-Beware, it will delete all Shinken related files!
+The ``setup.py`` shim still supports ``python setup.py install`` for
+source installs (it installs the library, the configuration examples
+and the init/systemd files); the ``post_install`` command renders the
+configuration templates. Package builds do NOT use it: wheels carry no
+``data_files`` (see the comment at the bottom of ``setup.py``) and
+``packaging/stage.sh`` stages the system files at FHS paths.
 
-Running
--------
-The `setup.py` installs some `init.d` scripts, let's use them::
-
-  /etc/init.d/shinken-scheduler start
-  /etc/init.d/shinken-poller start
-  /etc/init.d/shinken-reactionner start
-  /etc/init.d/shinken-broker start
-  /etc/init.d/shinken-arbiter start
-
-
-
-
-=== Create the Package ===
-
-****** IN ORDER TO USER THE --ROOT FORTHE BUILDROOT, YOU MUST USE THE SETUPPACKAGE.PY isntead of the setup..py *******
-
-
-You can change the place you want to put etc and var in the file setup_parameters.cfg. You can also change
-the owner of theses dir (and ALL files in them) in this file.
-
-But WARNING (bis): if you set a --root (example =/tmp/something) it will not update the owner of the /etc and /var directory (calling with a --root is for having all files to create a package, so you don't need changing owners).
-
-Example when you call:
-python setup.py install --root=/tmp/something --record=INSTALLED_FILES --install-scripts=/usr/bin
-(no trailing / for install_scripts)
-You get all files to package in the file INSTALLED_FILES (and only the /tmp/something is changed, so it's ok for your system ;)).
-
-The setup.py will also generate the bin/default/shinken file that will be install in /etc/default/shinken. In it, you get
-all variables used by the init.d scripts. It will generate the etc and var directory with the values you give in the setup cfg file.
-
-
-With the python lib + etc + var it should be ok :)
-
-
-I don't know what more you need exactly, so please ask in the mailing list at
-https://lists.sourceforge.net/lists/listinfo/shinken-devel
-or directly via my email: naparuba@gmail.com
-
-And again: thanks a lot, a tool without package is nothing :)
-
-
-Jean
+Questions: https://lists.sourceforge.net/lists/listinfo/shinken-devel

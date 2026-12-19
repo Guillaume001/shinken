@@ -41,22 +41,10 @@ Let say that this new server is called server2 and has the IP 192.168.0.2 and th
 .. tip::  You need to have all plugins you use in server1 also installed on server2, this should already done if you followed the 10 min tutorial.
 
 On server2, you just need to start the poller service, not the whole Shinken stack.
-  
+
 ::
 
-  
-   On ubuntu/debian:
-  update-rc.d shinken-poller default
-   On RedHat/Centos:
-  chkconfig --add shinken-poller
-  chkconfig shinken-poller on
-  
-Then start it:
-  
-::
-
-  
-  sudo /etc/init.d/shinken-poller start
+  systemctl enable --now shinken-poller
 
 
 .. warning::  DO NOT START the arbiter on the server2 for load balancing purpose. It can be done for high availability. Unless you know what you are doing, don't start the arbiter process!^_^

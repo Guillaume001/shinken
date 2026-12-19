@@ -53,7 +53,7 @@ Resources for developers and power users
 
     * Development - Collaborative code repository on `Shinken github`_
     * Development - Bug tracking on `Shinken github`_
-    * Development - Automated test and integration on `Shinken Jenkins server`_
+    * Development - Automated tests and package builds on the `Shinken GitLab CI`_ (see ``.gitlab-ci.yml``)
     * Development - The forums are also a good medium to discuss issues `Support Forums`_
     * Development - Developer Mailing list - `Register or search the shinken-devel Mailing list`_
 
@@ -70,7 +70,7 @@ Thank you for your help in making this software an open source success.
 .. _Shinken github: https://github.com/naparuba/shinken/issues?sort=created&direction=desc&state=open
 .. _Shinken Ideas: http://shinken.ideascale.com/
 .. _Shinken documentation: http://shinken.readthedocs.org/
-.. _Shinken Jenkins server: https://test.savoirfairelinux.com/view/Shinken/ 
+.. _Shinken GitLab CI: https://github.com/naparuba/shinken/blob/master/.gitlab-ci.yml
 .. _Shinken is on github: https://github.com/naparuba/shinken
 .. _Support Forums: http://forum.shinken-monitoring.org/
 

@@ -4,10 +4,6 @@ Presentation of the Shinken project
 
 Welcome to the Shinken project.
 
-.. image:: https://api.travis-ci.org/naparuba/shinken.svg?branch=master
-  :target: https://travis-ci.org/naparuba/shinken
-
-
 Shinken is a modern, Nagios compatible monitoring framework, written in
 Python. Its main goal is to give users a flexible architecture for
 their monitoring system that is designed to scale to large environments.
@@ -41,6 +37,24 @@ Building the package (wheel/sdist) is done with ``uv build``.
 Installing Shinken
 ==================
 
+Packages
+--------
+
+Self-contained **deb** (Debian 11/12/13) and **rpm** (AlmaLinux 8/9/10)
+packages are built by the GitLab CI (``.gitlab-ci.yml``) and available
+as pipeline artifacts. They bundle their own CPython 3.13 runtime and
+the dependencies pinned in ``uv.lock``, so they do not depend on the
+distribution Python. See ``packaging/README.rst`` to build them
+yourself.
+
+Once installed, enable and start the daemons with systemd::
+
+  systemctl enable --now shinken-arbiter shinken-scheduler \
+      shinken-poller shinken-broker shinken-reactionner shinken-receiver
+
+From source
+-----------
+
 See the `Documentation`__ 
 
 __ https://shinken.readthedocs.org/en/latest/02_gettingstarted/installations/shinken-installation.html
@@ -61,15 +75,16 @@ It will only update the shinken lib and scripts, but won't touch your current co
 Running
 -------
 
-Shinken is installed with `init.d` scripts, enables them at boot time and starts them right after the install process ends. Based on your linux distro you only need to do:
+The daemons run as systemd services (units shipped in the packages, or
+rendered from ``bin/systemd/*.service.in`` templates on source
+installs). Each daemon has its own unit::
 
-  chkconfig --add shinken
-  chkconfig shinken on
-
-or :
-
-  update-rc.d shinken defaults 20
-
+  systemctl enable --now shinken-arbiter   # reads the configuration, dispatches it
+  systemctl enable --now shinken-scheduler
+  systemctl enable --now shinken-poller
+  systemctl enable --now shinken-broker
+  systemctl enable --now shinken-reactionner
+  systemctl enable --now shinken-receiver
 
 
 Where is the configuration?
@@ -88,11 +103,26 @@ Logs are in /var/log/shinken
 I got a bug, how to launch the daemons in debug mode?
 =====================================================
 
-You only need to launch:
+Run the daemon in the foreground (no ``-d`` flag) with a debug file::
 
-  /etc/init.d/shinken -d start
+  /usr/bin/shinken-arbiter -c /etc/shinken/shinken.cfg \
+      --debugfile /var/log/shinken/arbiter-debug.log
 
-Debug logs will be based on the log directory (/var/log/shinken)
+Debug logs will be based on the log directory (/var/log/shinken).
+
+
+Tests and continuous integration
+================================
+
+Run the unit test suite locally::
+
+  uv sync --group dev
+  test/run_tests.sh
+
+The GitLab CI (``.gitlab-ci.yml``) runs the suite on Python 3.13 and
+3.14 and builds the deb/rpm packages on every supported target, each
+followed by an install smoke test. See
+``doc/source/15_development/test-driven-development.rst`` for details.
 
 
 I switched from Nagios, do I need to change my existing Nagios configuration?

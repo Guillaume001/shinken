@@ -24,36 +24,22 @@ This enable Shinken service on a systemd base OS. Note that a Shinken service ca
   done
 
 
-RedHat / CentOS
-----------------
+Enable Shinken at boot
+----------------------
 
-This enable Shinken service on a RedHat/CentOS. Note that a Shinken service can be used to start all service.
+Shinken runs as systemd services on the supported targets (AlmaLinux
+8/9/10, Debian 11/12/13). Each daemon has its own unit; enable and
+start them with::
 
-::
-
-  chkconfig shinken on
-
-
-Debian / Ubuntu
-----------------
-
-This enable Shinken service on a Debian/Ubuntu.
-
-::
-
-  update-rc.d shinken defaults
-
+  systemctl enable --now shinken-arbiter shinken-scheduler \
+      shinken-poller shinken-broker shinken-reactionner shinken-receiver
 
 Start Shinken
 ==============
 
-This also depend on the OS you are running. You can start Shinken with one of the following:
+Once enabled, the daemons are managed with systemd::
 
-::
-
-  /etc/init.d/shinken start
-  service shinken start
-  systemctl start shinken
+  systemctl start shinken-arbiter    # or restart / stop / status
 
 
 Configure Shinken for Sandbox
