@@ -30,7 +30,6 @@ scheduling/consume check smart things :)
 
 
 
-import six
 import time
 import itertools
 
@@ -49,7 +48,7 @@ from shinken.log import logger, naglog_result
 
 import uuid
 
-class Host(six.with_metaclass(AutoSlots, SchedulingItem)):
+class Host(SchedulingItem, metaclass=AutoSlots):
 
     id = 1  # zero is reserved for host (primary node for parents)
     ok_up = 'UP'

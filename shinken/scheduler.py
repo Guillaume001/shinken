@@ -25,7 +25,6 @@
 
 
 
-import six
 import time
 import os
 import io
@@ -34,10 +33,7 @@ import tempfile
 import traceback
 
 import threading
-if six.PY2:
-    from queue import Empty
-else:
-    from queue import Empty
+from queue import Empty
 
 from shinken.external_command import ExternalCommand
 from shinken.check import Check

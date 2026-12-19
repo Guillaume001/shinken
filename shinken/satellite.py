@@ -36,7 +36,6 @@ If Arbiter wants it to have a new conf, the satellite forgets the previous
 
 
 
-import six
 import sys
 import logging
 # Try to see if we are in an android device or not
@@ -64,10 +63,7 @@ from shinken.log import logger
 from shinken.util import get_memory, parse_memory_expr, free_memory
 from shinken.serializer import serialize, deserialize, SerializeError
 from shinken.stats import statsmgr
-if six.PY2:
-    from queue import Empty, Queue
-else:
-    from queue import Empty, Queue
+from queue import Empty, Queue
 
 
 # Class to tell that we are facing a non worker module

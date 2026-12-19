@@ -24,7 +24,6 @@
 
 
 
-import six
 import os
 import errno
 import stat
@@ -40,12 +39,8 @@ import inspect
 import subprocess
 import socket
 import io
-if six.PY2:
-    import configparser as configparser
-    from queue import Empty
-else:
-    from queue import Empty
-    import configparser
+from queue import Empty
+import configparser
 
 # Try to see if we are in an android device or not
 try:
@@ -748,10 +743,7 @@ class Daemon(object):
 
             # Some multiprocessing lib got problems with start() that cannot take args
             # so we must look at it before
-            if six.PY2:
-                startargs = inspect.getargspec(manager.start)
-            else:
-                startargs = inspect.getfullargspec(manager.start)
+            startargs = inspect.getfullargspec(manager.start)
             # startargs[0] will be ['self'] if old multiprocessing lib
             # and ['self', 'initializer', 'initargs'] in newer ones
             # note: windows do not like pickle http_daemon...

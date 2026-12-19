@@ -25,7 +25,6 @@
 
 
 
-import six
 import time
 import sys
 from shinken.util import get_obj_name_two_args_and_void

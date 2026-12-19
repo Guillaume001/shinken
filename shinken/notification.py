@@ -26,7 +26,6 @@
 
 
 import time
-import six
 
 from shinken.action import Action
 from shinken.brok import Brok
@@ -34,7 +33,7 @@ from shinken.property import BoolProp, IntegerProp, StringProp, FloatProp
 from shinken.autoslots import AutoSlots
 
 
-class Notification(six.with_metaclass(AutoSlots, Action)):
+class Notification(Action, metaclass=AutoSlots):
     """Please Add a Docstring to describe the class here"""
 
     my_type = 'notification'

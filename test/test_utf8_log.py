@@ -26,7 +26,6 @@
 
 from __future__ import absolute_import, division, print_function, unicode_literals
 
-import six
 from shinken_test import *
 from shinken.log import logger
 
@@ -42,7 +41,7 @@ class TestConfig(ShinkenTest):
         logger.info(sutf)
         sutf8 = 'I love myself $£¤'  # dollar, pound, currency
         logger.info(sutf8)
-        s = six.unichr(40960) + 'abcd' + six.unichr(1972)
+        s = chr(40960) + 'abcd' + chr(1972)
         logger.info(s)
 
 

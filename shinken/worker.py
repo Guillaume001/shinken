@@ -38,7 +38,6 @@ if is_android:
 else:
     from multiprocessing import Process
 
-import six
 import os
 import io
 import time
@@ -46,10 +45,7 @@ import sys
 import signal
 import traceback
 import multiprocessing
-if six.PY2:
-    from queue import Queue, Empty
-else:
-    from queue import Queue, Empty
+from queue import Queue, Empty
 
 
 from shinken.log import logger, BrokHandler

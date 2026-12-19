@@ -25,7 +25,6 @@
 
 
 
-import six
 import time
 import re
 
@@ -185,7 +184,7 @@ def get_object(ref):
     """ Retrive object (service/host) from name
     """
     # Maybe it's already a real object, if so, return it :)
-    if not isinstance(ref, six.string_types):
+    if not isinstance(ref, (str,)):
         return ref
 
     # Ok it's a string
@@ -203,7 +202,7 @@ def get_objects(ref):
         Retrive objects (service/host) from names
     """
     # Maybe it's already a real object, if so, return it :)
-    if not isinstance(ref, six.string_types):
+    if not isinstance(ref, (str,)):
         return ref
 
     name = ref

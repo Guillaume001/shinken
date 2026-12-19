@@ -25,7 +25,6 @@
 
 
 
-import six
 import sys
 import errno
 import time
@@ -59,14 +58,11 @@ except ImportError:
     try:
         from cherrypy.wsgiserver import CherryPyWSGIServer
         if SSL is not None:
-            if six.PY2:
-                from cherrypy.wsgiserver.ssl_pyopenssl import pyOpenSSLAdapter as SSLAdapter
-            else:
-                # A bug in CherryPy prevents from using pyOpenSSLAdapter
-                # with python3: https://github.com/cherrypy/cherrypy/issues/1399
-                # This has been fixed in cherrypy >= 9.0.0
-                # If performance is an issue, please consider upgrading cherrypy
-                from cherrypy.wsgiserver.ssl_builtin import BuiltinSSLAdapter as SSLAdapter
+            # A bug in CherryPy prevents from using pyOpenSSLAdapter
+            # with python3: https://github.com/cherrypy/cherrypy/issues/1399
+            # This has been fixed in cherrypy >= 9.0.0
+            # If performance is an issue, please consider upgrading cherrypy
+            from cherrypy.wsgiserver.ssl_builtin import BuiltinSSLAdapter as SSLAdapter
     except ImportError:
         CherryPyWSGIServer = None
 
@@ -199,9 +195,7 @@ class CherryPyBackend(object):
             msg = "Error: Sorry, the port %d is not free: %s" % (self.port, exp)
             # from None stops the processing of `exp`: prevents exception in
             # exception error
-            # PY23COMPAT: raise from not supported in python2
-            #raise PortNotFree(msg) from None
-            six.raise_from(exp, None)
+            raise PortNotFree(msg) from exp
         finally:
             try:
                 self.srv.stop()
@@ -303,10 +297,7 @@ class WSGIREFBackend(object):
         try:
             ins, _, _ = select.select(socks, [], [], timeout)
         except select.error as e:
-            if six.PY2:
-                err, _ = e
-            else:
-                err = e.errno
+            err = e.errno
             if err == errno.EINTR:
                 return []
             elif err == errno.EBADF:
@@ -480,12 +471,8 @@ class HTTPDaemon(object):
             if cbname.startswith('_'):
                 continue
             # Get the args of the function to catch them in the queries
-            if six.PY2:
-                argspec = inspect.getargspec(callback)
-                keywords = argspec.keywords
-            else:
-                argspec = inspect.getfullargspec(callback)
-                keywords = argspec.varkw
+            argspec = inspect.getfullargspec(callback)
+            keywords = argspec.varkw
             args = argspec.args
             varargs = argspec.varargs
             defaults = argspec.defaults

@@ -24,7 +24,6 @@
 
 
 
-import six
 from shinken.serializer import serialize, deserialize
 import sys
 import io

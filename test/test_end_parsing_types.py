@@ -23,7 +23,6 @@
 
 from __future__ import absolute_import, division, print_function, unicode_literals
 
-import six
 import unittest
 
 from shinken_test import time_hacker
@@ -45,10 +44,10 @@ class TestEndParsingType(unittest.TestCase):
             return list
 
         if isinstance(obj, StringProp):
-            return six.string_types
+            return (str,)
 
         if isinstance(obj, UnusedProp):
-            return six.string_types
+            return (str,)
 
         if isinstance(obj, BoolProp):
             return bool
@@ -60,16 +59,16 @@ class TestEndParsingType(unittest.TestCase):
             return float
 
         if isinstance(obj, CharProp):
-            return six.string_types
+            return (str,)
 
         if isinstance(obj, DictProp):
             return dict
 
         if isinstance(obj, AddrProp):
-            return six.string_types
+            return (str,)
 
         if isinstance(obj, ToGuessProp):
-            return six.string_types
+            return (str,)
 
     def print_header(self):
         print("\n" + "#" * 80 + "\n" + "#" + " " * 78 + "#")

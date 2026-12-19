@@ -23,7 +23,6 @@
 
 
 
-import six
 import time
 import re
 import copy
@@ -352,7 +351,7 @@ def expand_with_macros(ref, value):
 def get_obj_name(obj):
     # Maybe we do not have a real object but already a string. If so
     # return the string
-    if isinstance(obj, six.string_types):
+    if isinstance(obj, (str,)):
         return obj
     return obj.get_name()
 

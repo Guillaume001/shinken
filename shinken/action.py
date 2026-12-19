@@ -24,7 +24,6 @@
 
 
 
-import six
 import os
 import time
 import shlex
@@ -289,10 +288,7 @@ if os.name != 'nt':
             force_shell |= self.got_shell_characters()
 
             try:
-                if six.PY2:
-                    command = self.command.encode("utf-8")
-                else:
-                    command = self.command
+                command = self.command
                 if force_shell is False:
                     command = shlex.split(command)
                 else:

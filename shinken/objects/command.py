@@ -25,7 +25,6 @@
 
 
 
-import six
 from shinken.objects.item import Item, Items
 from shinken.brok import Brok
 from shinken.property import StringProp, IntegerProp, BoolProp
@@ -39,7 +38,7 @@ class DummyCommand(object):
     pass
 
 
-class Command(six.with_metaclass(AutoSlots, Item)):
+class Command(Item, metaclass=AutoSlots):
 
     id = 0
     my_type = "command"

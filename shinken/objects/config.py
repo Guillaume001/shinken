@@ -30,7 +30,6 @@
 
 
 
-import six
 import re
 import sys
 import string
@@ -881,15 +880,14 @@ class Config(Item):
         for file in files:
             # We add a \n (or \r\n) to be sure config files are separated
             # if the previous does not finish with a line return
-            linesep = six.u(os.linesep)
+            linesep = os.linesep
             res.write(linesep)
             res.write('# IMPORTEDFROM=%s' % (file) + linesep)
             if self.read_config_silent == 0:
                 logger.info("[config] opening '%s' configuration file", file)
             try:
-                # Open in Universal way for Windows, Mac, Linux
                 with open(file, 'r') as f:
-                    buf = list(map(six.u, f.readlines()))
+                    buf = f.readlines()
                 self.config_base_dir = os.path.dirname(file)
             except IOError as exp:
                 logger.error("[config] cannot open config file '%s' for reading: %s", file, exp)
@@ -914,10 +912,7 @@ class Config(Item):
                         if self.read_config_silent == 0:
                             logger.info("Processing object config file '%s'", cfg_file_name)
                         res.write(linesep + '# IMPORTEDFROM=%s' % (cfg_file_name) + linesep)
-                        if six.PY2:
-                            res.write(fd.read().decode("utf-8"))
-                        else:
-                            res.write(fd.read())
+                        res.write(fd.read())
                         # Be sure to add a line return so we won't mix files
                         res.write(linesep)
                         fd.close()
@@ -951,7 +946,7 @@ class Config(Item):
                                     res.write(linesep + '# IMPORTEDFROM=%s' %
                                               (os.path.join(root, file)) + linesep)
                                     fd = open(os.path.join(root, file), 'r')
-                                    res.write(six.u(fd.read()))
+                                    res.write(fd.read())
                                     # Be sure to separate files data
                                     res.write(linesep)
                                     fd.close()
@@ -1153,7 +1148,7 @@ class Config(Item):
         if len(self.arbiters) == 0:
             logger.warning("There is no arbiter, I add one in localhost:7770")
             a = ArbiterLink({'arbiter_name': 'Default-Arbiter',
-                             'host_name': six.u(socket.gethostname()),
+                             'host_name': socket.gethostname(),
                              'address': 'localhost', 'port': '7770',
                              'spare': '0'})
             self.arbiters = ArbiterLinks([a])

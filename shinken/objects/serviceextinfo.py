@@ -30,13 +30,12 @@ no use in running part
 
 
 
-import six
 from shinken.objects.item import Item, Items
 from shinken.autoslots import AutoSlots
 from shinken.property import StringProp, ListProp
 
 
-class ServiceExtInfo(six.with_metaclass(AutoSlots, Item)):
+class ServiceExtInfo(Item, metaclass=AutoSlots):
 
     id = 1  # zero is reserved for host (primary node for parents)
     my_type = 'serviceextinfo'

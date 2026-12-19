@@ -24,7 +24,6 @@
 
 
 
-import six
 
 
 class DB(object):

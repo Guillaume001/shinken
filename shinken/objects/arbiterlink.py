@@ -24,7 +24,6 @@
 
 
 
-import six
 import socket
 
 from shinken.objects.satellitelink import SatelliteLink, SatelliteLinks
@@ -40,7 +39,7 @@ class ArbiterLink(SatelliteLink):
     properties = SatelliteLink.properties.copy()
     properties.update({
         'arbiter_name':    StringProp(),
-        'host_name':       StringProp(default=six.u(socket.gethostname())),
+        'host_name':       StringProp(default=socket.gethostname()),
         'port':            IntegerProp(default=7770),
     })
 

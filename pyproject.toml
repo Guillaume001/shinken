@@ -31,7 +31,6 @@ classifiers = [
 dependencies = [
     "CherryPy>=3",
     "pycurl",
-    "six",
     "bottle",
 ]
 

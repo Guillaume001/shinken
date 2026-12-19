@@ -24,7 +24,6 @@
 
 
 
-import six
 import os
 import re
 import sys
@@ -76,7 +75,7 @@ class Trigger(Item):
 
         code = myself.code_bin  # Comment? => compile(myself.code_bin, "<irc>", "exec")
         try:
-            six.exec_(code, namespace)
+            exec(code, namespace)
         except Exception as err:
             set_value(self, "UNKNOWN: Trigger error: %s" % err, "", 3)
             logger.error('%s Trigger %s failed: %s ; '

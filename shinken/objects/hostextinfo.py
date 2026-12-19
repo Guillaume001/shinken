@@ -30,14 +30,13 @@ about the configuration part. Parameters are merged in Hosts so it's
 no use in running part
 """
 
-import six
 from shinken.objects.item import Item, Items
 from shinken.autoslots import AutoSlots
 from shinken.util import to_hostnames_list
 from shinken.property import StringProp, ListProp
 
 
-class HostExtInfo(six.with_metaclass(AutoSlots, Item)):
+class HostExtInfo(Item, metaclass=AutoSlots):
 
     id = 1  # zero is reserved for host (primary node for parents)
     my_type = 'hostextinfo'

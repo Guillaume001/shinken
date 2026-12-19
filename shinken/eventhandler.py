@@ -25,7 +25,6 @@
 
 
 
-import six
 import time
 
 #from .action import Action
@@ -34,7 +33,7 @@ from shinken.property import IntegerProp, StringProp, FloatProp, BoolProp
 from shinken.autoslots import AutoSlots
 
 """ TODO: Add some comment about this class for the doc"""
-class EventHandler(six.with_metaclass(AutoSlots, Action)):
+class EventHandler(Action, metaclass=AutoSlots):
 
     my_type = 'eventhandler'
 

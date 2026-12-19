@@ -24,7 +24,6 @@
 
 
 
-import six
 import os
 import signal
 import time

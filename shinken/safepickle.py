@@ -23,7 +23,6 @@
 
 
 
-import six
 import sys
 import io
 
@@ -116,25 +115,9 @@ def find_class(module, name):
     return getattr(mod, name)
 
 
-if six.PY2:
-    # This is a dirty hack for python2 as it's impossible to subclass
-    # Unpickler from the cPickle module.
-    # This implementation mimics the Unpickler interface but use an external
-    # Unpickler instance
-    import pickle
+import pickle
 
-    class SafeUnpickler(object):
 
-        def __init__(self, _bytes):
-            self._bytes = _bytes
+class SafeUnpickler(pickle.Unpickler):
 
-        def load(self):
-            pickle_obj = pickle.Unpickler(self._bytes)
-            pickle_obj.find_global = find_class
-            return pickle_obj.load()
-else:
-    import pickle
-
-    class SafeUnpickler(pickle.Unpickler):
-
-        find_class = staticmethod(find_class)
+    find_class = staticmethod(find_class)

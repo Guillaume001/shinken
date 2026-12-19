@@ -29,7 +29,6 @@
 
 
 
-import six
 import time
 import itertools
 from shinken.util import safe_print
@@ -105,7 +104,7 @@ class Item(object):
                 elif key.startswith('_'):  # custom macro, not need to detect something here
                     _t = params[key]
                     # If it's a string, directly use this
-                    if isinstance(_t, six.string_types):
+                    if isinstance(_t, (str,)):
                         val = _t
                     # aa list for a custom macro is not managed (conceptually invalid)
                     # so take the first defined
@@ -126,11 +125,11 @@ class Item(object):
 
             # checks for attribute value special syntax (+ or _)
             # we can have '+param' or ['+template1' , 'template2']
-            if isinstance(val, six.string_types) and val.startswith('+'):
+            if isinstance(val, (str,)) and val.startswith('+'):
                 err = "A + value for a single string is not handled"
                 self.configuration_errors.append(err)
             elif isinstance(val, list) and val and \
-               isinstance(val[0], six.string_types) and val[0].startswith('+'):
+               isinstance(val[0], (str,)) and val[0].startswith('+'):
                 # Special case: a _MACRO can be a plus. so add to plus
                 # but upper the key for the macro name
                 val[0] = val[0].lstrip("+")

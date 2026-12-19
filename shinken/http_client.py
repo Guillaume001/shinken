@@ -25,16 +25,12 @@
 
 
 
-import six
 import zlib
 import base64
 import json
 import sys
 import io
-if six.PY2:
-    from urllib.parse import urlencode
-else:
-    from urllib.parse import urlencode
+from urllib.parse import urlencode
 
 # Pycurl part
 import pycurl

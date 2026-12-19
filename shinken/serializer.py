@@ -24,13 +24,9 @@
 
 
 import io
-import six
 import traceback
 import zlib
-if six.PY2:
-    import pickle as pickle
-else:
-    import pickle
+import pickle
 from shinken.safepickle import SafeUnpickler
 
 

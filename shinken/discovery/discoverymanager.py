@@ -25,7 +25,6 @@
 
 
 
-import six
 import sys
 import os
 import re
@@ -401,7 +400,7 @@ class DiscoveryManager(object):
 
     # We try to init the backend if we got one
     def init_backend(self):
-        if not self.backend or not isinstance(self.backend, six.string_types):
+        if not self.backend or not isinstance(self.backend, (str,)):
             return
 
         print("Doing backend init")

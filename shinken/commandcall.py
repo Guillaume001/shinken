@@ -24,7 +24,6 @@
 
 
 
-import six
 from shinken.autoslots import AutoSlots
 from shinken.property import StringProp, BoolProp, IntegerProp
 
@@ -37,7 +36,7 @@ class DummyCommandCall(object):
     pass
 
 
-class CommandCall(six.with_metaclass(AutoSlots, DummyCommandCall)):
+class CommandCall(DummyCommandCall, metaclass=AutoSlots):
     """This class is use when a service, contact or host define
     a command with args.
     """
@@ -137,11 +136,11 @@ class CommandCall(six.with_metaclass(AutoSlots, DummyCommandCall)):
 
         # The command is a bit special, we just put it's name
         # or a '' if need
-        if self.command and not isinstance(self.command, six.string_types):
+        if self.command and not isinstance(self.command, (str,)):
             res['command'] = self.command.get_name()
         # Maybe it's a repickle of a unpickle thing... (like with deepcopy). If so
         # only take the value
-        elif self.command and isinstance(self.command, six.string_types):
+        elif self.command and isinstance(self.command, (str,)):
             res['command'] = self.command
         else:
             res['command'] = ''
