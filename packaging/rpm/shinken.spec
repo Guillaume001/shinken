@@ -7,11 +7,10 @@
 # Python 3.12 (AppStream / platform Python), Debian 11/12 do not, and
 # one spec builds for all targets.
 #
-# Build from a git checkout (root not required):
+# Build from a source checkout (root not required):
 #   mkdir -p ~/rpmbuild/SOURCES
-#   git archive --format=tar.gz --prefix=shinken-3.0.0~rc1/ \
-#       -o ~/rpmbuild/SOURCES/shinken-3.0.0~rc1.tar.gz HEAD
-#   rpmbuild -bb packaging/rpm/shinken.spec
+#   packaging/make-source-tarball.sh ~/rpmbuild/SOURCES
+#   rpmbuild -bb --define "_topdir $HOME/rpmbuild" packaging/rpm/shinken.spec
 #
 # Requires: uv on PATH (https://docs.astral.sh/uv/).
 # Keep Version: in sync with shinken/bin/__init__.py VERSION (the

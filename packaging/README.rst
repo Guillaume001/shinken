@@ -70,13 +70,14 @@ Building an .rpm
 Requires ``rpmbuild`` and ``uv`` on PATH::
 
     mkdir -p ~/rpmbuild/SOURCES
-    git archive --format=tar.gz --prefix=shinken-3.0.0~rc1/ \
-        -o ~/rpmbuild/SOURCES/shinken-3.0.0~rc1.tar.gz HEAD
-    rpmbuild -bb packaging/rpm/shinken.spec
+    packaging/make-source-tarball.sh ~/rpmbuild/SOURCES
+    rpmbuild -bb --define "_topdir $HOME/rpmbuild" packaging/rpm/shinken.spec
 
-The tarball name and top-level directory must match ``Name-Version``
-from the spec (``~`` is the rpm/deb "pre-release" marker:
-``3.0.0~rc1`` sorts before ``3.0.0``).
+``make-source-tarball.sh`` builds the source tarball from the working
+tree (no git required, so it also works in minimal CI containers); its
+name and top-level directory match ``Name-Version`` from the spec
+(``~`` is the rpm/deb "pre-release" marker: ``3.0.0~rc1`` sorts before
+``3.0.0``).
 
 Releasing a new version
 -----------------------
@@ -87,5 +88,5 @@ Bump all three, the staging script fails the build on mismatch:
 2. ``Version:`` in ``packaging/rpm/shinken.spec`` (``3.0.0~rc2``);
 3. the top entry of ``debian/changelog`` (``3.0.0~rc2-1``).
 
-The GitLab CI builds the packages on every supported target (see
-``.gitlab-ci.yml``).
+GitHub Actions builds the packages on every supported target (see
+``.github/workflows/ci.yml``).

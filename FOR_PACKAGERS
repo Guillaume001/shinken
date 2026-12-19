@@ -13,8 +13,8 @@ The repository ships complete packaging for the supported targets
 * ``packaging/stage.sh``: shared staging script used by both families
 * ``packaging/rpm/shinken.spec``: RPM recipe
 * ``debian/``: Debian recipe (debhelper)
-* ``.gitlab-ci.yml``: builds all of them on every push, with an
-  install smoke test on each target distribution
+* ``.github/workflows/ci.yml``: GitHub Actions, builds all of them on
+  every push, with an install smoke test on each target distribution
 
 The packages are self-contained: they bundle a CPython 3.12 runtime
 (python-build-standalone) and the Python dependencies pinned in
@@ -30,9 +30,9 @@ See ``packaging/README.rst``. In short::
   dpkg-buildpackage -us -uc -b
 
   # rpm (requires rpmbuild + uv on PATH)
-  git archive --format=tar.gz --prefix=shinken-3.0.0~rc1/ \
-      -o ~/rpmbuild/SOURCES/shinken-3.0.0~rc1.tar.gz HEAD
-  rpmbuild -bb packaging/rpm/shinken.spec
+  mkdir -p ~/rpmbuild/SOURCES
+  packaging/make-source-tarball.sh ~/rpmbuild/SOURCES
+  rpmbuild -bb --define "_topdir $HOME/rpmbuild" packaging/rpm/shinken.spec
 
 Keep the version in sync in three places (the build fails otherwise):
 ``shinken/bin/__init__.py`` (VERSION), ``packaging/rpm/shinken.spec``
