@@ -44,6 +44,14 @@ cleanup() {
         kill "$(cat "$pidfile" 2>/dev/null)" 2>/dev/null
     done < <(find test -name '*.pid' 2>/dev/null)
     find test -name '*.pid' -delete 2>/dev/null
+    # A failed test can leave its daemon running after deleting its own
+    # pid file (observed with test_scheduler_init: the residual arbiter
+    # keeps the port and makes the next run fail with "No such process").
+    # Kill processes launched from the test directory: their config path
+    # is the relative "etc/", never the packaged /etc/shinken. This
+    # pattern cannot match this script or the test processes themselves
+    # (their cmdline is "python test_xxx.py").
+    pkill -f 'bin/shinken-[a-z]+\.py -c etc/' 2>/dev/null
     return 0
 }
 
