@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Shinken package staging.
 #
-# Stages a complete, self-contained Shinken installation into a build
-# root. Used by both the RPM spec (packaging/rpm/shinken.spec) and the
-# Debian rules (packaging/debian/rules) so both package families share
-# exactly the same content:
+# Stages a complete Shinken installation into a build root. Used by
+# both the RPM spec (packaging/rpm/shinken.spec) and the Debian rules
+# (debian/rules) so both package families share exactly the same
+# content:
 #
-#   <buildroot>/usr/lib/shinken/python/   bundled CPython 3.12 runtime
-#                                        (python-build-standalone, via uv)
-#                                        with shinken and its locked
+#   <buildroot>/usr/lib/shinken/venv/     virtualenv built on the
+#                                        TARGET's system Python, with
+#                                        shinken and its locked
 #                                        dependencies installed into it
 #   <buildroot>/usr/lib/shinken/modules/  modules shipped with shinken
 #   <buildroot>/usr/lib/shinken/libexec/  plugins shipped with shinken
-#   <buildroot>/usr/bin/shinken-*         symlinks into the runtime
+#   <buildroot>/usr/bin/shinken-*         symlinks into the venv
 #   <buildroot>/etc/shinken/              configuration (templates rendered)
 #   <buildroot><unitdir>/shinken-*.service systemd units
 #   <buildroot>/usr/lib/tmpfiles.d/       /run/shinken creation
@@ -21,40 +21,43 @@
 #   <buildroot>/var/lib/shinken/          work directory
 #   <buildroot>/var/log/shinken/          log directory
 #
-# Rationale for bundling a Python runtime: the project requires
-# Python >= 3.12, which no supported target ships in its repositories
-# as a single common version (AlmaLinux has 3.12 in AppStream on
-# 8.10/9 and as platform Python on 10, but Debian 12 ships 3.11),
-# so depending on a system Python would make the packages uninstallable
-# on most targets or require per-target variants. The bundled runtime
-# is the uv-managed python-build-standalone CPython, which is
-# relocatable.
+# Rationale for using the target's system Python: every supported
+# target now provides Python >= 3.12 natively (AlmaLinux 8.10/9 via
+# AppStream python3.12, AlmaLinux 10 as platform Python, Debian 13
+# with Python 3.13), so the packages depend on the distribution
+# Python instead of bundling a CPython runtime. Only the Python
+# dependencies are embedded, in a lightweight virtualenv; the
+# interpreter, the standard library and OpenSSL come from the system.
 #
-# The runtime is installed at its final path *inside the build root*
-# and the absolute references it contains (script shebangs) are
-# rewritten from the build root prefix to the final prefix. The build
-# therefore does not require root and produces the same result on any
-# machine.
+# The virtualenv is created at its final path *inside the build root*
+# with the target's system Python (--python). Its console script
+# shebangs, which point at the build root, are rewritten to the final
+# prefix; pyvenv.cfg and the python symlinks already reference the
+# system interpreter, not the build root. The build therefore does
+# not require root. Building inside the target distribution container
+# (as the CI does) guarantees the venv matches the target's Python.
 #
 # Python dependencies are installed from uv.lock (uv export --locked)
 # with hash verification: same supply-chain guarantees as `uv sync`.
 #
 # Usage:
 #   packaging/stage.sh --buildroot DIR [--unitdir DIR] [--prefix DIR]
-#                      [--expect-version VERSION]
+#                      [--python BIN] [--expect-version VERSION]
 #
 # Options:
 #   --buildroot DIR       staging root (required)
 #   --unitdir DIR         systemd unit directory of the target family
 #                         (default /usr/lib/systemd/system; Debian uses
 #                         /lib/systemd/system)
-#   --prefix DIR          final install prefix of the runtime
-#                         (default /usr/lib/shinken)
+#   --prefix DIR          final install prefix (default /usr/lib/shinken)
+#   --python BIN          system Python interpreter of the target to
+#                         build the venv on (default: python3 from PATH;
+#                         EL8/9 recipes pass /usr/bin/python3.12)
 #   --expect-version V    fail if shinken/bin/__init__.py VERSION does
 #                         not match V (after removing '~'); used by the
 #                         package recipes to keep versions in sync
 #
-# Requires: uv, bash, sed, find, grep.
+# Requires: uv, bash, sed, find, grep, and the target's system Python.
 
 set -euo pipefail
 
@@ -62,13 +65,14 @@ BUILDROOT=""
 UNITDIR="/usr/lib/systemd/system"
 PREFIX="/usr/lib/shinken"
 EXPECT_VERSION=""
-PYTHON_VERSION="3.12"
+PYTHON_BIN="python3"
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --buildroot)      BUILDROOT="$2"; shift 2 ;;
         --unitdir)        UNITDIR="$2"; shift 2 ;;
         --prefix)         PREFIX="$2"; shift 2 ;;
+        --python)         PYTHON_BIN="$2"; shift 2 ;;
         --expect-version) EXPECT_VERSION="$2"; shift 2 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
@@ -111,69 +115,44 @@ echo "stage.sh: building wheel"
 echo "stage.sh: exporting locked dependencies"
 (cd "$SRC" && uv export --locked --no-dev --no-emit-project -o "$WORK/requirements.txt" >/dev/null)
 
-# --- 3. fetch the managed CPython runtime -----------------------------------
+# --- 3. create the virtualenv on the target's system Python ------------------
 
-echo "stage.sh: fetching CPython $PYTHON_VERSION (python-build-standalone)"
-uv python install "$PYTHON_VERSION" >/dev/null
-PYBIN=$(uv python find --managed-python "$PYTHON_VERSION")
-PYROOT=$(dirname "$(dirname "$(readlink -f "$PYBIN")")")
+VENV="$BUILDROOT$PREFIX/venv"
+PY_VERSION=$("$PYTHON_BIN" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')
+case "$PY_VERSION" in
+    3.12|3.13|3.14) ;;
+    *) fail "system Python $PYTHON_BIN is $PY_VERSION; Shinken requires Python >= 3.12" ;;
+esac
 
-# --- 4. stage the runtime at its final path inside the build root -----------
-
-echo "stage.sh: staging runtime into $BUILDROOT$PREFIX/python"
+echo "stage.sh: creating venv on system Python $PYTHON_BIN ($PY_VERSION)"
 mkdir -p "$BUILDROOT$PREFIX"
-cp -a "$PYROOT" "$BUILDROOT$PREFIX/python"
+uv venv --python "$PYTHON_BIN" "$VENV" >/dev/null
 
-# Trim what a monitoring daemon never needs: the stdlib test suite,
-# idle, ensurepip, tkinter/tcl/tk (no GUI in the daemons), pip (the
-# runtime is EXTERNALLY-MANAGED, packages come from the package
-# manager) and bytecode caches (regenerated at runtime).
-PYLIB="$BUILDROOT$PREFIX/python/lib/python$PYTHON_VERSION"
-rm -rf "$PYLIB/test" "$PYLIB/idlelib" "$PYLIB/ensurepip" "$PYLIB/tkinter"
-rm -f "$PYLIB/lib-dynload/_tkinter"*.so
-rm -rf "$BUILDROOT$PREFIX/python/lib/tcl9" "$BUILDROOT$PREFIX/python/lib/tcl9.0" \
-       "$BUILDROOT$PREFIX/python/lib/tk9.0" "$BUILDROOT$PREFIX/python/lib/thread"* \
-       "$BUILDROOT$PREFIX/python/lib/itcl"*
-rm -f "$BUILDROOT$PREFIX/python/lib/libtcl"*.so* "$BUILDROOT$PREFIX/python/lib/libtk"*.so*
-rm -rf "$PYLIB/site-packages/pip" "$PYLIB/site-packages/pip-"*.dist-info
-rm -f "$BUILDROOT$PREFIX/python/bin/idle"* "$BUILDROOT$PREFIX/python/bin/pydoc"* \
-      "$BUILDROOT$PREFIX/python/bin/pip"*
-find "$BUILDROOT$PREFIX/python" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
-
-STAGED_PY="$BUILDROOT$PREFIX/python/bin/python$PYTHON_VERSION"
+STAGED_PY="$VENV/bin/python"
 [ -x "$STAGED_PY" ] || fail "staged python not executable: $STAGED_PY"
 
-# The copied runtime carries uv's EXTERNALLY-MANAGED marker, which makes
-# uv/pip refuse to install into it. This copy is ours to populate:
-# remove the marker for the install, then put it back so the shipped
-# runtime stays protected against accidental pip installs (it is
-# managed by the package manager).
-MARKER="$PYLIB/EXTERNALLY-MANAGED"
-rm -f "$MARKER"
+# The activate* scripts are useless for systemd daemons and hardcode
+# the build root path: drop them from the packaged venv.
+rm -f "$VENV"/bin/activate* "$VENV"/bin/deactivate.bat "$VENV"/bin/pydoc.bat
 
-# --- 5. install locked deps + the shinken wheel into the runtime ------------
+# --- 4. install locked deps + the shinken wheel into the venv -----------------
 
 echo "stage.sh: installing locked dependencies (hash-verified)"
 uv pip sync --python "$STAGED_PY" "$WORK/requirements.txt" >/dev/null
 echo "stage.sh: installing shinken $VERSION"
 uv pip install --python "$STAGED_PY" --no-deps "$WORK"/dist/*.whl >/dev/null
 
-cat > "$MARKER" <<'EOF'
-[externally-managed]
-Error=This Python runtime is bundled with the shinken package and is
-managed by the package manager (rpm/dpkg). Do not install packages into
-it directly; they would be lost on the next package upgrade.
-EOF
+find "$VENV" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
 
-# --- 6. rewrite absolute references from buildroot to final prefix ----------
+# --- 5. rewrite absolute references from buildroot to final prefix ----------
 
-# Every console script in python/bin carries an absolute shebang
-# pointing at the buildroot python: the shinken entry points AND the
-# dependency scripts (pygmentize, typer, cheroot, ...). rpm's
-# check-buildroot aborts the build when a buildroot path remains in
-# the installed files, so rewrite them all. Only text files are
-# touched: the python binary itself is ELF and stays byte-identical.
-for script in "$BUILDROOT$PREFIX/python/bin"/*; do
+# Every console script in venv/bin carries an absolute shebang
+# pointing at the build root python: the shinken entry points AND the
+# dependency scripts (cheroot, ...). rpm's check-buildroot aborts the
+# build when a buildroot path remains in the installed files, so
+# rewrite them all. Only text files are touched; the python symlinks
+# already point at the system interpreter.
+for script in "$VENV/bin"/*; do
     [ -f "$script" ] || continue
     if [ "$(head -c 2 "$script")" = '#!' ]; then
         sed -i "1s|^#!$BUILDROOT$PREFIX|#!$PREFIX|" "$script"
@@ -181,30 +160,30 @@ for script in "$BUILDROOT$PREFIX/python/bin"/*; do
 done
 # No build root path may remain in any installed text file:
 # check-buildroot scans the whole build root, not just bin/.
-# -I skips binary files (the relocatable runtime must stay untouched).
+# -I skips binary files.
 LEFTOVERS=$(grep -rlI "$BUILDROOT" "$BUILDROOT" 2>/dev/null || true)
 if [ -n "$LEFTOVERS" ]; then
     fail "build root path left in staged files: $(echo "$LEFTOVERS" | head -5)"
 fi
 
-# --- 7. /usr/bin symlinks ----------------------------------------------------
+# --- 6. /usr/bin symlinks ----------------------------------------------------
 
 # Relative symlinks: they keep working whatever the final prefix is and
 # avoid the rpm "absolute symlink" check-files warning.
 mkdir -p "$BUILDROOT/usr/bin"
 for name in shinken shinken-arbiter shinken-broker shinken-discovery \
             shinken-poller shinken-reactionner shinken-receiver shinken-scheduler; do
-    target=$(realpath -m --relative-to="$BUILDROOT/usr/bin" "$BUILDROOT$PREFIX/python/bin/$name")
+    target=$(realpath -m --relative-to="$BUILDROOT/usr/bin" "$VENV/bin/$name")
     ln -sf "$target" "$BUILDROOT/usr/bin/$name"
 done
 
-# --- 8. modules and plugins --------------------------------------------------
+# --- 7. modules and plugins --------------------------------------------------
 
 mkdir -p "$BUILDROOT$PREFIX/modules" "$BUILDROOT$PREFIX/libexec"
 cp -a "$SRC/modules/." "$BUILDROOT$PREFIX/modules/"
 cp -a "$SRC/libexec/." "$BUILDROOT$PREFIX/libexec/"
 
-# --- 9. configuration --------------------------------------------------------
+# --- 8. configuration --------------------------------------------------------
 
 echo "stage.sh: staging configuration into $BUILDROOT/etc/shinken"
 mkdir -p "$BUILDROOT/etc/shinken"
@@ -233,14 +212,14 @@ done
 sed -i "s|^\\\$PLUGINSDIR\\\$=.*|\$PLUGINSDIR$=$PREFIX/libexec|" \
     "$BUILDROOT/etc/shinken/resource.d/paths.cfg"
 
-# --- 10. systemd units, tmpfiles, logrotate ----------------------------------
+# --- 9. systemd units, tmpfiles, logrotate ----------------------------------
 
 mkdir -p "$BUILDROOT$UNITDIR" "$BUILDROOT/usr/lib/tmpfiles.d" "$BUILDROOT/etc/logrotate.d"
 cp "$SRC/packaging/systemd/"*.service "$BUILDROOT$UNITDIR/"
 cp "$SRC/packaging/tmpfiles.d/shinken.conf" "$BUILDROOT/usr/lib/tmpfiles.d/"
 cp "$SRC/packaging/logrotate.d/shinken" "$BUILDROOT/etc/logrotate.d/"
 
-# --- 10b. man pages -----------------------------------------------------------
+# --- 9b. man pages -----------------------------------------------------------
 
 # Gzipped here so deb and rpm contents stay identical: dh_compress skips
 # already-compressed files, and the rpm spec disables __os_install_post
@@ -250,7 +229,7 @@ for page in "$SRC/packaging/man/"*.8; do
     gzip -9 -c "$page" > "$BUILDROOT/usr/share/man/man8/$(basename "$page").gz"
 done
 
-# --- 11. runtime directories -------------------------------------------------
+# --- 10. runtime directories -------------------------------------------------
 
 mkdir -p "$BUILDROOT/var/lib/shinken" "$BUILDROOT/var/log/shinken"
 
