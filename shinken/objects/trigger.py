@@ -65,13 +65,18 @@ class Trigger(Item):
     def eval(myself, ctx):
         self = ctx
 
-        # Ok we can declare for this trigger call our functions
+        # Ok we can declare for this trigger call our functions.
+        # We must use an explicit namespace for exec: writing to locals()
+        # does not work on Python 3, and exec does not see the enclosing
+        # function locals either.
+        namespace = dict(globals())
+        namespace['self'] = self
         for (n, f) in list(trigger_functions.items()):
-            locals()[n] = f
+            namespace[n] = f
 
         code = myself.code_bin  # Comment? => compile(myself.code_bin, "<irc>", "exec")
         try:
-            six.exec_(code)
+            six.exec_(code, namespace)
         except Exception as err:
             set_value(self, "UNKNOWN: Trigger error: %s" % err, "", 3)
             logger.error('%s Trigger %s failed: %s ; '
