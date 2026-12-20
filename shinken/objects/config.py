@@ -587,6 +587,17 @@ class Config(Item):
         'http_backend':
             StringProp(default='auto'),
 
+        # Inter-daemon HTTP authentication (arbiter side; satellites use
+        # the shared_secret_file property of their daemon ini file).
+        # File holding the shared secret; empty means "resolve automatically"
+        # (SHINKEN_SHARED_SECRET_FILE env var then /etc/shinken/shared_secret).
+        'shared_secret_file':
+            StringProp(default=''),
+        # Migration escape hatch: allow unauthenticated requests (logged
+        # CRITICAL at each use). MUST stay 0 outside of migrations.
+        'http_allow_unauthenticated':
+            BoolProp(default=False),
+
         # SSL PART
         # global boolean for know if we use ssl or not
         'use_ssl':

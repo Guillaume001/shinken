@@ -240,6 +240,11 @@ README_EOF
 # scriptlet (debian/postinst and rpm %post).
 install -m 0755 "$SRC/packaging/gen-certs.sh" "$BUILDROOT$PREFIX/gen-certs.sh"
 
+# Inter-daemon shared secret generation helper, called by the package
+# post-install scriptlet. Generates /etc/shinken/shared_secret (0640
+# root:nagios) only when missing; never shipped in the package.
+install -m 0755 "$SRC/packaging/gen-shared-secret.sh" "$BUILDROOT$PREFIX/gen-shared-secret.sh"
+
 # Main configuration: persistent work dir, pid in /run, logs in /var/log,
 # modules in /var/lib/shinken/modules (same convention as the source
 # etc/shinken.cfg.in and etc/daemons/*.ini.in).

@@ -254,6 +254,13 @@ class Daemon(object):
         'daemon_thread_pool_size': IntegerProp(default=16),
         'http_backend':  StringProp(default='auto'),
         'graceful_timeout': IntegerProp(default=60),
+        # Inter-daemon HTTP authentication (X-Shinken-Token header).
+        # File holding the shared secret; empty means "resolve automatically"
+        # (SHINKEN_SHARED_SECRET_FILE env var then /etc/shinken/shared_secret).
+        'shared_secret_file': StringProp(default=''),
+        # Migration escape hatch: allow unauthenticated requests (logged
+        # CRITICAL at each use). MUST stay 0 outside of migrations.
+        'http_allow_unauthenticated': BoolProp(default=False),
     }
 
     def __init__(self, name, config_file, is_daemon, do_replace, debug, debug_file):

@@ -219,6 +219,8 @@ class TestConfig(PropertiesTester, ShinkenTest):
         ('server_cert', 'etc/certs/server.cert'),
         ('hard_ssl_name_check', False),
         ('http_backend', 'auto'),
+        ('shared_secret_file', ''),
+        ('http_allow_unauthenticated', False),
 
         ('human_timestamp_log', False),
 

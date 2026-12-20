@@ -34,3 +34,16 @@ log_level=WARNING
 
 # The path to the modules directory
 modules_dir=/var/lib/shinken/modules
+
+#-- Inter-daemon HTTP authentication --
+# All daemons authenticate each other with a shared token sent in the
+# X-Shinken-Token header. The token lives in a file (never in this ini),
+# generated at package installation in /etc/shinken/shared_secret
+# (0640 root:nagios). All daemons of a Shinken deployment must share the
+# same token file.
+# File holding the shared secret. Empty = automatic resolution
+# (SHINKEN_SHARED_SECRET_FILE env var, then /etc/shinken/shared_secret).
+#shared_secret_file=/etc/shinken/shared_secret
+# Migration escape hatch: allow unauthenticated HTTP requests (logged
+# CRITICAL at each use). MUST stay 0 outside of rolling upgrades.
+#http_allow_unauthenticated=0

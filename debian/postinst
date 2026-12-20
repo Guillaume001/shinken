@@ -23,6 +23,12 @@ case "$1" in
         if [ -x /usr/lib/shinken/gen-certs.sh ]; then
             /usr/lib/shinken/gen-certs.sh || true
         fi
+        # Generate the inter-daemon shared secret if missing (never
+        # overwrites an existing one). All hosts of a deployment must
+        # share the same /etc/shinken/shared_secret.
+        if [ -x /usr/lib/shinken/gen-shared-secret.sh ]; then
+            /usr/lib/shinken/gen-shared-secret.sh || true
+        fi
         ;;
 esac
 

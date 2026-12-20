@@ -126,6 +126,10 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 # Generate SSL certificates if missing (never overwrites existing ones).
 # No certificate or key ships in the package.
 [ -x /usr/lib/shinken/gen-certs.sh ] && /usr/lib/shinken/gen-certs.sh || :
+# Generate the inter-daemon shared secret if missing (never overwrites an
+# existing one). Not listed in %%files on purpose: the secret is created
+# post-install and must survive package removal/upgrades.
+[ -x /usr/lib/shinken/gen-shared-secret.sh ] && /usr/lib/shinken/gen-shared-secret.sh || :
 
 %files
 %license COPYING
