@@ -38,6 +38,15 @@
 
 set -u
 
+# Audit finding C-3: create every file with owner-only permissions from
+# the start. Without this, openssl creates the private keys with the
+# process umask (typically 022 -> 0644, world-readable): server.key is
+# written directly in $CERTS_DIR and the chmod 600 only happened at the
+# very end of the script, so the key was world-readable during the whole
+# generation -- and stayed that way on every early-exit path below.
+# Public certificates are explicitly chmod 644 at the end.
+umask 077
+
 CERTS_DIR=/etc/shinken/certs
 GEN_CERTS_ALGO="${GEN_CERTS_ALGO:-auto}"
 
@@ -109,6 +118,12 @@ gen_selfsigned_ca() {
         -addext "subjectKeyIdentifier=hash" \
         -keyout "$CERTS_DIR/private/cakey.pem" \
         -out "$CERTS_DIR/ca.pem" 2>/dev/null
+    rc=$?
+    # Lock the private key immediately (audit C-3): never leave it with
+    # creation-time permissions, even for a moment. Preserve the openssl
+    # exit status for the callers' fallback logic.
+    chmod 600 "$CERTS_DIR/private/cakey.pem" 2>/dev/null
+    return $rc
 }
 
 gen_server_csr() {
@@ -117,6 +132,11 @@ gen_server_csr() {
         -subj "/CN=$HOSTNAME" \
         -keyout "$CERTS_DIR/server.key" \
         -out "$CERTS_DIR/server-req.pem" 2>/dev/null
+    rc=$?
+    # Lock the private key immediately (audit C-3), preserving the
+    # openssl exit status.
+    chmod 600 "$CERTS_DIR/server.key" 2>/dev/null
+    return $rc
 }
 
 # Local CA (self-signed, 10 years).
