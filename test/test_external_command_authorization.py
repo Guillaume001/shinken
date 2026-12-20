@@ -145,5 +145,167 @@ class TestExternalCommandAuthorization(unittest.TestCase):
                 os.close(manager.fifo)
 
 
+def make_dispatcher_manager(enforce=True, contacts=None):
+    """ExternalCommandManager in dispatcher (arbiter) mode, with one fake
+    configuration assigned to a fake scheduler.
+
+    Returns (manager, sched) where sched.external_commands collects what
+    the arbiter dispatches -- this is the side effect that used to happen
+    BEFORE the authorization check (the bypass).
+    """
+    sched = SimpleNamespace(external_commands=[], get_name=lambda: 'sched-master')
+    cfg = SimpleNamespace(
+        hosts=SimpleNamespace(
+            find_by_name=lambda name: object() if name == 'localhost' else None),
+        is_assigned=True,
+        assigned_to=sched,
+    )
+    conf = SimpleNamespace(
+        hosts=None, services=None, hostgroups=None, commands=None,
+        servicegroups=None, contactgroups=None, timeperiods=None,
+        contacts=contacts or FakeContacts({}),
+        command_file=os.path.join(tempfile.mkdtemp(), 'nagios.cmd'),
+        log_external_commands=False,
+        enforce_command_authorization=enforce,
+        confs={'cfg': cfg},
+    )
+    manager = ExternalCommandManager(conf, 'dispatcher')
+    return manager, sched
+
+
+class TestDispatcherDispatchAuthorization(unittest.TestCase):
+    """Bug B regression tests: on the dispatcher path the authorization
+    check MUST happen before the dispatch side effect, and the author must
+    travel to the scheduler inside the ExternalCommand object."""
+
+    def test_refused_command_is_not_dispatched(self):
+        contacts = FakeContacts({'guest': SimpleNamespace(
+            can_submit_commands=False, is_admin=False)})
+        manager, sched = make_dispatcher_manager(enforce=True, contacts=contacts)
+        manager.resolve_command(ExternalCommand(
+            '[123] ADD_HOST_COMMENT;localhost;1;guest;hi', author='guest'))
+        self.assertEqual([], sched.external_commands,
+                         'a refused command must NOT reach the scheduler queue '
+                         '(check must run before the dispatch side effect)')
+
+    def test_allowed_command_is_dispatched_with_author(self):
+        contacts = FakeContacts({'admin': SimpleNamespace(
+            can_submit_commands=False, is_admin=True)})
+        manager, sched = make_dispatcher_manager(enforce=True, contacts=contacts)
+        manager.resolve_command(ExternalCommand(
+            '[123] ADD_HOST_COMMENT;localhost;1;admin;hi', author='admin'))
+        self.assertEqual(1, len(sched.external_commands))
+        queued = sched.external_commands[0]
+        self.assertIsInstance(queued, ExternalCommand,
+                              'the dispatcher must queue the ExternalCommand '
+                              'object, not the raw string')
+        self.assertEqual('admin', queued.author,
+                         'the submitter identity must travel to the scheduler')
+
+    def test_unknown_author_is_not_dispatched(self):
+        manager, sched = make_dispatcher_manager(
+            enforce=True, contacts=FakeContacts({}))
+        manager.resolve_command(ExternalCommand(
+            '[123] ADD_HOST_COMMENT;localhost;1;ghost;hi', author='ghost'))
+        self.assertEqual([], sched.external_commands,
+                         'unknown authors are refused fail-closed')
+
+    def test_internal_command_without_author_is_dispatched(self):
+        manager, sched = make_dispatcher_manager(
+            enforce=True, contacts=FakeContacts({}))
+        manager.resolve_command(ExternalCommand(
+            '[123] ADD_HOST_COMMENT;localhost;1;root;hi'))
+        self.assertEqual(1, len(sched.external_commands),
+                         'internal/system commands (author=None) always pass')
+
+    def test_enforce_disabled_dispatches_any_author(self):
+        contacts = FakeContacts({'guest': SimpleNamespace(
+            can_submit_commands=False, is_admin=False)})
+        manager, sched = make_dispatcher_manager(enforce=False, contacts=contacts)
+        manager.resolve_command(ExternalCommand(
+            '[123] ADD_HOST_COMMENT;localhost;1;guest;hi', author='guest'))
+        self.assertEqual(1, len(sched.external_commands),
+                         'enforce_command_authorization=False keeps the '
+                         'historical behavior')
+
+
+class TestSchedulerRunExternalCommand(unittest.TestCase):
+    """The scheduler must not rebuild ExternalCommand objects from strings:
+    rebuilding dropped the author and made the authorization check treat
+    dispatched commands as internal (bypass)."""
+
+    def _fake_scheduler(self, manager):
+        return SimpleNamespace(external_command=manager)
+
+    def test_object_command_keeps_its_identity_and_author(self):
+        from shinken.scheduler import Scheduler
+        contacts = FakeContacts({'admin': SimpleNamespace(
+            can_submit_commands=False, is_admin=True)})
+        manager = make_manager(enforce=True, contacts=contacts)
+        fake = self._fake_scheduler(manager)
+        cmd = ExternalCommand('[123] ADD_HOST_COMMENT;localhost;1;admin;hi',
+                              author='admin')
+        Scheduler.run_external_command(fake, cmd)
+        self.assertTrue(manager.add_host_comment.called)
+        # the very same object was resolved (author preserved)
+        resolved = manager.get_command_and_args.call_args[0][1]
+        self.assertIs(cmd, resolved)
+        self.assertEqual('admin', resolved.author)
+
+    def test_dispatched_guest_command_is_refused_by_scheduler(self):
+        """Full dispatcher -> scheduler path: a command submitted by a
+        contact without rights must be refused at BOTH ends."""
+        from shinken.scheduler import Scheduler
+        contacts = FakeContacts({
+            'guest': SimpleNamespace(can_submit_commands=False, is_admin=False),
+            'admin': SimpleNamespace(can_submit_commands=False, is_admin=True),
+        })
+        # Arbiter side: only the admin command gets queued.
+        dispatcher, sched = make_dispatcher_manager(enforce=True, contacts=contacts)
+        dispatcher.resolve_command(ExternalCommand(
+            '[123] ADD_HOST_COMMENT;localhost;1;guest;hi', author='guest'))
+        dispatcher.resolve_command(ExternalCommand(
+            '[124] ADD_HOST_COMMENT;localhost;1;admin;hi', author='admin'))
+        self.assertEqual(1, len(sched.external_commands))
+        # Scheduler side: run what the arbiter dispatched.
+        manager = make_manager(enforce=True, contacts=contacts)
+        fake = self._fake_scheduler(manager)
+        for cmd in sched.external_commands:
+            Scheduler.run_external_command(fake, cmd)
+        self.assertTrue(manager.add_host_comment.called,
+                        'the admin command must be executed by the scheduler')
+        resolved = manager.get_command_and_args.call_args[0][1]
+        self.assertEqual('admin', resolved.author)
+
+    def test_scheduler_refuses_guest_object_even_if_queued(self):
+        """Defense in depth: even if a guest command somehow reaches the
+        scheduler queue as an object (receiver path, older arbiter), the
+        scheduler refuses it because the author travelled with it."""
+        from shinken.scheduler import Scheduler
+        contacts = FakeContacts({'guest': SimpleNamespace(
+            can_submit_commands=False, is_admin=False)})
+        manager = make_manager(enforce=True, contacts=contacts)
+        fake = self._fake_scheduler(manager)
+        Scheduler.run_external_command(fake, ExternalCommand(
+            '[123] ADD_HOST_COMMENT;localhost;1;guest;hi', author='guest'))
+        self.assertFalse(manager.add_host_comment.called,
+                         'the scheduler must refuse a command whose author '
+                         'has no submission rights')
+        self.assertFalse(manager.get_command_and_args.called)
+
+    def test_legacy_string_command_is_treated_as_internal(self):
+        """Raw strings (command FIFO, legacy callers) have no author: they
+        are internal commands and always pass -- the FIFO itself is
+        protected by its 0660 permissions."""
+        from shinken.scheduler import Scheduler
+        manager = make_manager(enforce=True, contacts=FakeContacts({}))
+        fake = self._fake_scheduler(manager)
+        Scheduler.run_external_command(
+            fake, '[123] ADD_HOST_COMMENT;localhost;1;root;hi')
+        self.assertTrue(manager.add_host_comment.called)
+        resolved = manager.get_command_and_args.call_args[0][1]
+        self.assertIsNone(resolved.author)
+
+
 if __name__ == '__main__':
     unittest.main()

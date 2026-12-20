@@ -505,26 +505,29 @@ class ExternalCommandManager(object):
         # Strip and get utf8 only strings
         command = command.strip()
 
-        # Only log if we are in the Arbiter
-        if self.mode == 'dispatcher' and self.conf.log_external_commands:
-            # Fix #1263
-            # logger.info('EXTERNAL COMMAND: ' + command.rstrip())
-            naglog_result('info', 'EXTERNAL COMMAND: ' + command.rstrip())
-        r = self.get_command_and_args(command, excmd)
-
-        # If we are a receiver, bail out here
+        # If we are a receiver, we only forward the command: the dispatch
+        # side effect happens inside get_command_and_args (the receiver
+        # looks up the scheduler and queues the command there), and the
+        # scheduler enforces the authorization on reception -- the author
+        # travels with the ExternalCommand object (see
+        # search_host_and_dispatch).
         if self.mode == 'receiver':
+            self.get_command_and_args(command, excmd)
             return
 
         # Authorization check (security audit finding
-        # "extcmd-resolve-command-no-author-authz"): can_submit_commands
-        # was defined on contacts but never consulted. We only check it
-        # when (1) the admin enabled enforcement
-        # (enforce_command_authorization, default False for compat) AND
-        # (2) a submitter identity is attached to the command. Internal
-        # / system commands (author=None: daemons, modules, dispatcher,
-        # scheduler internal calls) are always allowed so legitimate
-        # internal paths never break.
+        # "extcmd-resolve-command-no-author-authz"): MUST run BEFORE
+        # get_command_and_args. In dispatcher mode that method dispatches
+        # the command to the scheduler as a SIDE EFFECT
+        # (search_host_and_dispatch queues it in sched.external_commands),
+        # so checking afterwards let refused commands through -- the
+        # refusal was only cosmetic (bypass proven live in a container).
+        # We only check it when (1) the admin enabled enforcement
+        # (enforce_command_authorization, default True) AND (2) a submitter
+        # identity is attached to the command. Internal / system commands
+        # (author=None: daemons, modules, dispatcher, scheduler internal
+        # calls, FIFO) are always allowed so legitimate internal paths
+        # never break.
         author = getattr(excmd, 'author', None)
         conf = getattr(self, 'conf', None)
         if author is not None and getattr(conf, 'enforce_command_authorization', False):
@@ -532,6 +535,15 @@ class ExternalCommandManager(object):
                 logger.warning("External command REFUSED: contact '%s' is not "
                                "allowed to submit commands: %s", author, command)
                 return
+
+        # Only log if we are in the Arbiter. Refused commands are not
+        # logged here: they get the REFUSED warning above with the full
+        # command line (better audit trail).
+        if self.mode == 'dispatcher' and self.conf.log_external_commands:
+            # Fix #1263
+            # logger.info('EXTERNAL COMMAND: ' + command.rstrip())
+            naglog_result('info', 'EXTERNAL COMMAND: ' + command.rstrip())
+        r = self.get_command_and_args(command, excmd)
 
         if r is not None:
             is_global = r['global']
@@ -592,7 +604,16 @@ class ExternalCommandManager(object):
                         sched = cfg.assigned_to
                         logger.debug("Sending command to the scheduler %s", sched.get_name())
                         # sched.run_external_command(command)
-                        sched.external_commands.append(command)
+                        # Keep the ExternalCommand object (with its author
+                        # attribute) so the submitter identity travels to
+                        # the scheduler and enforce_command_authorization
+                        # is enforced there too. Previously the raw command
+                        # string was appended, which dropped the author and
+                        # let the scheduler treat the command as internal
+                        # (bypass). Fall back to the raw string for legacy
+                        # callers without extcmd.
+                        sched.external_commands.append(
+                            extcmd if extcmd is not None else command)
                         break
                     else:
                         logger.warning("Problem: a configuration is found, but is not assigned!")

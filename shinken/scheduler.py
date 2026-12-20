@@ -286,7 +286,17 @@ class Scheduler(object):
 
     def run_external_command(self, command):
         logger.debug("scheduler resolves command '%s'", command)
-        ext_cmd = ExternalCommand(command)
+        # The arbiter/receiver may send ExternalCommand objects (their
+        # author attribute must travel so enforce_command_authorization is
+        # enforced here too) or raw command strings (legacy callers such as
+        # the command FIFO): handle both without losing the submitter
+        # identity. Previously ExternalCommand(command) was built
+        # unconditionally, which dropped the author of object commands and
+        # let the authorization check treat them as internal (bypass).
+        if isinstance(command, ExternalCommand):
+            ext_cmd = command
+        else:
+            ext_cmd = ExternalCommand(command)
         self.external_command.resolve_command(ext_cmd)
 
 
