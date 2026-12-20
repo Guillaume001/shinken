@@ -35,7 +35,6 @@ Shinken's architecture has been designed according to the Unix Way: one tool, on
   * Shinken manages configurations
 
     * Discovery manager SkonfUI
-    * Multi-level discovery engine
     * Configuration Packs (commands, config templates, graph templates, etc.)
     * Text file management via configuration engines (cfengine, chef, puppet, salt)
 

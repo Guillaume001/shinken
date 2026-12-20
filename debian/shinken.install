@@ -1,6 +1,5 @@
 usr/lib/shinken
 usr/bin/shinken
-usr/bin/shinken-discovery
 usr/lib/tmpfiles.d/shinken.conf
 etc/logrotate.d/shinken
 etc/shinken/shinken.cfg
@@ -11,7 +10,6 @@ etc/shinken/commands
 etc/shinken/contactgroups
 etc/shinken/contacts
 etc/shinken/dependencies
-etc/shinken/discovery
 etc/shinken/escalations
 etc/shinken/hostgroups
 etc/shinken/hosts
@@ -25,6 +23,5 @@ etc/shinken/servicegroups
 etc/shinken/services
 etc/shinken/templates
 etc/shinken/timeperiods
-usr/share/man/man8/shinken-discovery.8.gz
 var/lib/shinken
 var/log/shinken

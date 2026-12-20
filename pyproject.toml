@@ -86,7 +86,6 @@ version = {attr = "shinken.bin.VERSION"}
 script-files = [
     "bin/shinken-arbiter",
     "bin/shinken-broker",
-    "bin/shinken-discovery",
     "bin/shinken-poller",
     "bin/shinken-reactionner",
     "bin/shinken-receiver",

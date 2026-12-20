@@ -134,7 +134,6 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 %files
 %license COPYING
 %{_prefix}/bin/shinken
-%{_prefix}/bin/shinken-discovery
 %{_prefix}/lib/shinken/
 %{_prefix}/lib/tmpfiles.d/shinken.conf
 %config(noreplace) /etc/logrotate.d/shinken
@@ -147,7 +146,6 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 %config(noreplace) /etc/shinken/contactgroups/
 %config(noreplace) /etc/shinken/contacts/
 %config(noreplace) /etc/shinken/dependencies/
-%config(noreplace) /etc/shinken/discovery/
 %config(noreplace) /etc/shinken/escalations/
 %config(noreplace) /etc/shinken/hostgroups/
 %config(noreplace) /etc/shinken/hosts/
@@ -162,7 +160,6 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 %config(noreplace) /etc/shinken/templates/
 %config(noreplace) /etc/shinken/timeperiods/
 %dir /etc/shinken/daemons
-/usr/share/man/man8/shinken-discovery.8.gz
 %dir /var/lib/shinken
 %dir /var/lib/shinken/modules
 /var/lib/shinken/modules/README

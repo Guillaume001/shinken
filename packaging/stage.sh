@@ -183,7 +183,7 @@ fi
 # Relative symlinks: they keep working whatever the final prefix is and
 # avoid the rpm "absolute symlink" check-files warning.
 mkdir -p "$BUILDROOT/usr/bin"
-for name in shinken shinken-arbiter shinken-broker shinken-discovery \
+for name in shinken shinken-arbiter shinken-broker \
             shinken-poller shinken-reactionner shinken-receiver shinken-scheduler; do
     target=$(realpath -m --relative-to="$BUILDROOT/usr/bin" "$VENV/bin/$name")
     ln -sf "$target" "$BUILDROOT/usr/bin/$name"

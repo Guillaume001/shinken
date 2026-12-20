@@ -13,15 +13,14 @@ Simple Item class diagram :
                          shinken.objects.config.Config  shinken.objects.host.Host  shinken.objects.command.Command
                          shinken.objects.timeperiod.Timeperiod  shinken.objects.schedulingitem.SchedulingItem
                          shinken.objects.notificationway.NotificationWay  shinken.objects.service.Service
-                         shinken.objects.escalation.Escalation  shinken.objects.discoveryrun.Discoveryrun
+                         shinken.objects.escalation.Escalation
                          shinken.objects.macromodulation.MacroModulation
                          shinken.objects.servicedependency.Servicedependency  shinken.objects.hostdependency.Hostdependency
                          shinken.objects.SatelliteLink  shinken.schedulerlink.SchedulerLink  shinken.arbiterlink.ArbiterLink  shinken.brokerlink.BrokerLink  shinken.receiverlink.ReceiverLink  shinken.pollerlink.PollerLink
-                         shinken.reactionnerlink.ReactionnerLink shinken.objects.matchingitem.MatchingItem
-                         shinken.objects.hostextinfo.HostExtInfo  shinken.objects.trigger.Trigger
+                         shinken.reactionnerlink.ReactionnerLink shinken.objects.hostextinfo.HostExtInfo  shinken.objects.trigger.Trigger
                          shinken.objects.itemgroup.Itemgroup  shinken.objects.contactgroup.Contactgroup  shinken.objects.hostgroup.Hostgroup
                          shinken.objects.servicegroup.Servicegroup  shinken.objects.realm.Realm
-                         shinken.objects.businessimpactmodulation.Businessimpactmodulation shinken.objects.discoveryrule.Discoveryrule
+                         shinken.objects.businessimpactmodulation.Businessimpactmodulation
    :parts: 3
 
 
@@ -29,7 +28,7 @@ Simple Items class diagram :
 
 .. inheritance-diagram:: shinken.objects.item.Items  shinken.objects.module.Modules  shinken.objects.pack.Packs
                          shinken.objects.serviceextinfo.ServicesExtInfo  shinken.objects.hostescalation.Hostescalations
-                         shinken.objects.contact.Contacts  shinken.objects.discoveryrun.Discoveryruns
+                         shinken.objects.contact.Contacts
                          shinken.objects.serviceescalation.Serviceescalations  shinken.objects.checkmodulation.CheckModulations
                          shinken.objects.host.Hosts  shinken.objects.command.Commands  shinken.objects.timeperiod.Timeperiods
                          shinken.objects.resultmodulation.Resultmodulations  shinken.objects.notificationway.NotificationWays
@@ -38,7 +37,7 @@ Simple Items class diagram :
                          shinken.objects.escalation.Escalations  shinken.objects.hostextinfo.HostsExtInfo
                          shinken.objects.trigger.Triggers  shinken.objects.itemgroup.Itemgroups  shinken.objects.contactgroup.Contactgroups
                          shinken.objects.hostgroup.Hostgroups  shinken.objects.servicegroup.Servicegroups
-                         shinken.objects.discoveryrule.Discoveryrules  shinken.objects.realm.Realms
+                         shinken.objects.realm.Realms
                          shinken.objects.businessimpactmodulation.Businessimpactmodulations  shinken.objects.SatelliteLinks
                          shinken.schedulerlink.SchedulerLinks  shinken.arbiterlink.ArbiterLinks
                          shinken.brokerlink.BrokerLinks  shinken.receiverlink.ReceiverLinks  shinken.pollerlink.PollerLinks
@@ -106,22 +105,6 @@ Package
 --------------------------
 
 .. automodule:: shinken.objects.contactgroup
-    :members:
-    :undoc-members:
-    :show-inheritance:
-
-:mod:`discoveryrule` Module
----------------------------
-
-.. automodule:: shinken.objects.discoveryrule
-    :members:
-    :undoc-members:
-    :show-inheritance:
-
-:mod:`discoveryrun` Module
---------------------------
-
-.. automodule:: shinken.objects.discoveryrun
     :members:
     :undoc-members:
     :show-inheritance:

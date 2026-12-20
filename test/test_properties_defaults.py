@@ -345,46 +345,6 @@ class TestContact(PropertiesTester, ShinkenTest):
         self.item = Contact()
 
 
-class TestDiscoveryrule(PropertiesTester, ShinkenTest):
-
-    unused_props = []
-
-    without_default = ['discoveryrule_name']
-
-    properties = dict([
-        ('imported_from', 'unknown'),
-        ('use', None),
-        ('register', True),
-        ('definition_order', 100),
-        ('name', ''),
-        ('creation_type', 'service'),
-        ('discoveryrule_order', 0),
-        ])
-
-    def setUp(self):
-        from shinken.objects.discoveryrule import Discoveryrule
-        self.item = Discoveryrule()
-
-
-class TestDiscoveryrun(PropertiesTester, ShinkenTest):
-
-    unused_props = []
-
-    without_default = ['discoveryrun_name', 'discoveryrun_command']
-
-    properties = dict([
-        ('imported_from', 'unknown'),
-        ('use', None),
-        ('register', True),
-        ('definition_order', 100),
-        ('name', ''),
-        ])
-
-    def setUp(self):
-        from shinken.objects.discoveryrun import Discoveryrun
-        self.item = Discoveryrun()
-
-
 class TestEscalation(PropertiesTester, ShinkenTest):
 
     unused_props = []

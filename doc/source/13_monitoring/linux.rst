@@ -176,7 +176,7 @@ If you are using a specific SNMP community for this host, you can configure it i
   }
 
 
-To enable disk checking for the host, configure the :ref:`filesystem macro <advanced/multi-layer-discovery#macros_mode>`:
+To enable disk checking for the host, configure the filesystem macro ``_FS`` (custom host macro):
 
 ::
 

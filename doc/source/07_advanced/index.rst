@@ -37,7 +37,6 @@ Advanced Topics
    objectinheritance
    objecttricks
    migratingfromnagios
-   multi-layer-discovery
    multiple-urls
    rule-agregation
    scaling-shinken
@@ -52,6 +51,4 @@ Advanced Topics
    sms-with-gateway
    triggers
    unused-nagios-parameters
-   discovery-with-shinken-advanced
-   discovery-with-shinken
    internals-monitoring

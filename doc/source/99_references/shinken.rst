@@ -666,7 +666,6 @@ Subpackages
 
     shinken.clients
     shinken.daemons
-    shinken.discovery
     shinken.misc
     shinken.objects
 

@@ -34,7 +34,6 @@ The objects package contains definition classes of the different objects
 from .item import Item, Items
 from .timeperiod import Timeperiod, Timeperiods
 from .schedulingitem import SchedulingItem
-from .matchingitem import MatchingItem
 from .service import Service, Services
 from .command import Command, Commands
 from .resultmodulation import Resultmodulation, Resultmodulations
@@ -51,8 +50,6 @@ from .servicegroup import Servicegroup, Servicegroups
 from .servicedependency import Servicedependency, Servicedependencies
 from .hostdependency import Hostdependency, Hostdependencies
 from .module import Module, Modules
-from .discoveryrule import Discoveryrule, Discoveryrules
-from .discoveryrun import Discoveryrun, Discoveryruns
 from .trigger import Trigger, Triggers
 from .businessimpactmodulation import Businessimpactmodulation, Businessimpactmodulations
 from .macromodulation import MacroModulation, MacroModulations
