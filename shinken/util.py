@@ -59,7 +59,12 @@ except Exception as exp:
 # Try to print(strings, but if there is an utf8 error, go in simple ascii mode)
 # (Like if the terminal do not have en_US.UTF8 as LANG for example)
 def safe_print(*args):
-    print(' '.join(lst))
+    # Print the args joined by spaces, falling back to an ascii-safe
+    # representation on encoding errors (e.g. terminal without UTF-8).
+    try:
+        print(' '.join(map(str, args)))
+    except UnicodeEncodeError:
+        print(' '.join(ascii(a) for a in args))
 
 
 def split_semicolon(line, maxsplit=None):
