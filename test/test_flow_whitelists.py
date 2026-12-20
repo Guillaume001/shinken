@@ -87,15 +87,21 @@ class LogCapture(object):
         return out
 
 
-# The inventoried get_broks payload classes (container inventory).
+# The inventoried get_broks payload classes (container inventory,
+# completed with comments/downtimes/contact-downtimes/acknowledgements
+# exercised -- the first inventory missed them because none existed
+# during the collection window).
 BROK_INVENTORY_CLASSES = [
     ('builtins', 'object'),
     ('shinken.brok', 'Brok'),
     ('shinken.commandcall', 'CommandCall'),
+    ('shinken.comment', 'Comment'),
+    ('shinken.contactdowntime', 'ContactDowntime'),
     ('shinken.daterange', 'MonthDateDaterange'),
     ('shinken.daterange', 'MonthWeekDayDaterange'),
     ('shinken.daterange', 'StandardDaterange'),
     ('shinken.daterange', 'Timerange'),
+    ('shinken.downtime', 'Downtime'),
     ('shinken.objects.escalation', 'Escalation'),
     ('shinken.objects.notificationway', 'NotificationWay'),
     ('shinken.objects.timeperiod', 'Timeperiod'),
@@ -138,6 +144,22 @@ class TestFlowWhitelists(unittest.TestCase):
         self.assertEqual(2, len(back))
 
     def test_get_broks_accepts_inventoried_classes(self):
+        import time as _time
+        from shinken.comment import Comment
+        from shinken.downtime import Downtime
+        from shinken.contactdowntime import ContactDowntime
+
+        class FakeRef(object):
+            """Minimal ref for Downtime.__init__ (add_automatic_comment
+            reads ref.my_type / ref.add_comment). ref is NOT pickled
+            (not in properties -- confirmed by the container inventory
+            which never saw shinken.objects.host/Host)."""
+            my_type = 'host'
+
+            def add_comment(self, c):
+                pass
+
+        now = int(_time.time())
         objs = [object()]  # builtins/object
         for (module, name) in BROK_INVENTORY_CLASSES[1:]:
             cls = import_class(module, name)
@@ -145,6 +167,18 @@ class TestFlowWhitelists(unittest.TestCase):
                 # CommandCall.__getstate__ reads id/command/call
                 # attributes directly.
                 objs.append(bare(cls, id=1, command='', call='x'))
+            elif name == 'Comment':
+                # Real constructor: __getstate__ walks properties and
+                # would miss attributes on a bare instance. ref is not
+                # pickled (not in properties) -- None is safe.
+                objs.append(Comment(None, 1, 'author', 'text',
+                                    1, 1, 1, False, 0))
+            elif name == 'Downtime':
+                objs.append(Downtime(FakeRef(), now, now + 3600, 1, 0,
+                                     3600, 'author', 'text'))
+            elif name == 'ContactDowntime':
+                objs.append(ContactDowntime(None, now, now + 3600,
+                                            'author', 'text'))
             else:
                 objs.append(bare(cls))
         payload = serialize(objs)

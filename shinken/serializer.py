@@ -98,7 +98,14 @@ class SerializeError(Exception):
 # - get_broks (broker pulls broks from schedulers): inventory saw
 #   builtins/object, shinken.brok/Brok and the initial-configuration
 #   brok payload classes (commandcall, dateranges, escalation,
-#   notificationway, timeperiod).
+#   notificationway, timeperiod). The FIRST inventory missed the
+#   classes that only appear once comments/downtimes exist: the host
+#   update-status brok carries the Comment/Downtime/ContactDowntime
+#   objects -- caught live in container validation (the broker
+#   refused those broks and livestatus went stale for the commented
+#   host). The set below is the COMPLETE inventory, collected with
+#   comments, downtimes, contact downtimes and acknowledgements
+#   exercised in audit-only mode.
 # Any class outside these sets is REFUSED (ValueError) unless the
 # SHINKEN_DESERIALIZE_AUDIT_ONLY=1 escape hatch is set, in which case
 # it is logged (WARNING) and allowed -- so a too-strict whitelist is
@@ -115,10 +122,13 @@ GET_BROKS_CLASSES = frozenset([
     ('builtins', 'object'),
     ('shinken.brok', 'Brok'),
     ('shinken.commandcall', 'CommandCall'),
+    ('shinken.comment', 'Comment'),
+    ('shinken.contactdowntime', 'ContactDowntime'),
     ('shinken.daterange', 'MonthDateDaterange'),
     ('shinken.daterange', 'MonthWeekDayDaterange'),
     ('shinken.daterange', 'StandardDaterange'),
     ('shinken.daterange', 'Timerange'),
+    ('shinken.downtime', 'Downtime'),
     ('shinken.objects.escalation', 'Escalation'),
     ('shinken.objects.notificationway', 'NotificationWay'),
     ('shinken.objects.timeperiod', 'Timeperiod'),
