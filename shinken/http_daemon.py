@@ -85,6 +85,7 @@ from shinken.log import logger
 from shinken.stats import statsmgr
 from shinken.serializer import deserialize
 from shinken.misc import sharedsecret
+from shinken.safepickle import PICKLE_SAFE_REDUCED
 
 # Let's load bottle! :)
 import bottle
@@ -474,11 +475,16 @@ class HTTPDaemon(object):
         abort(401, 'Authentication required: missing or invalid %s header'
                    % sharedsecret.HEADER_NAME)
 
-    def _parse_request_params(self, cbname, method, request, args=[]):
+    def _parse_request_params(self, cbname, method, request, args=[],
+                              allow_code_classes=False):
         """
         Parses the incoming request, and process the callback parametrs
 
         :param list args: The callback parameters
+        :param bool allow_code_classes: when True, the PUT body is
+        deserialized with the full PICKLE_SAFE whitelist (code-bearing
+        classes like Trigger/Command allowed). Must only be True for
+        authenticated put_conf endpoints.
         :rtype: mixed
         :return: The callback parameters
         """
@@ -500,7 +506,14 @@ class HTTPDaemon(object):
             return parms
         elif method == 'put':
             content = request.body
-            return deserialize(content)
+            # PICKLE_SAFE conditioned on authentication (decision d):
+            # reduced class set (no Trigger/Command) by default; the full
+            # whitelist only for put_conf endpoints whose token was
+            # validated (allow_code_classes).
+            if allow_code_classes:
+                return deserialize(content)
+            return deserialize(content,
+                               allowed_classes=PICKLE_SAFE_REDUCED)
         else:
             abort(400, 'Unmanaged HTTP method: %s' % method)
 
@@ -567,7 +580,12 @@ class HTTPDaemon(object):
                             cbname,
                             method,
                             bottle.request,
-                            args
+                            args,
+                            # PICKLE_SAFE conditioned on authn (decision d):
+                            # the full whitelist (code-bearing classes) is
+                            # only for put_conf endpoints whose token was
+                            # actually validated.
+                            allow_code_classes=(token_ok and cbname == 'put_conf')
                         )
 
                         t1 = time.time()

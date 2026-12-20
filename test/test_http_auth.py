@@ -160,6 +160,7 @@ class DummyInterface(object):
     def __init__(self):
         self.new_conf = None
         self.data_requests = 0
+        self.stuff = None
 
     def ping(self):
         return 'pong'
@@ -177,6 +178,12 @@ class DummyInterface(object):
         self.data_requests += 1
         return 'somedata'
     get_data.need_lock = False
+
+    def push_stuff(self, stuff):
+        # A PUT endpoint that is NOT put_conf: must always use the
+        # reduced PICKLE_SAFE set, even when authenticated.
+        self.stuff = stuff
+    push_stuff.method = 'PUT'
 
 
 def free_port():
@@ -376,6 +383,134 @@ class TestHTTPClientTokenHeader(unittest.TestCase):
             self.assertIn('%s: global-token' % sharedsecret.HEADER_NAME, headers)
         finally:
             sharedsecret.set_default_token(saved)
+
+
+class TestPickleSafeConditioned(unittest.TestCase):
+    """Decision (d): reduced PICKLE_SAFE set by default on endpoints, full
+    set only on authenticated put_conf."""
+
+    def setUp(self):
+        bottle.default_app.push(bottle.Bottle())
+        self.interface = DummyInterface()
+        self.port = free_port()
+        self.server = None
+
+    def tearDown(self):
+        if self.server is not None:
+            self.server.shutdown()
+        bottle.default_app.pop()
+
+    def start_server(self, auth_token=TOKEN):
+        self.server = HTTPDaemon('127.0.0.1', self.port, 'cherrypy',
+                                 False, '', '', '', False, 4,
+                                 auth_token=auth_token)
+        self.server.register(self.interface)
+        thread = threading.Thread(target=self.server.run, daemon=True)
+        thread.start()
+        for _ in range(50):
+            try:
+                s = socket.create_connection(('127.0.0.1', self.port), timeout=0.2)
+                s.close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            self.fail('server did not start')
+
+    def _trigger_payload(self):
+        from shinken.objects.trigger import Trigger
+        trigger = Trigger({'trigger_name': 'pwn-trigger',
+                           'code_src': "open('/tmp/should-not-exist', 'w').write('pwn')"})
+        return serialize({'triggers': [trigger]})
+
+    def test_authenticated_put_conf_accepts_trigger_full_set(self):
+        # Authenticated put_conf: full whitelist (Trigger allowed).
+        self.start_server()
+        client = HTTPClient(address='127.0.0.1', port=self.port,
+                            timeout=5, data_timeout=5, token=TOKEN)
+        client.put('put_conf', self._trigger_payload())
+        self.assertIsNotNone(self.interface.new_conf)
+        trigger = self.interface.new_conf['triggers'][0]
+        self.assertEqual('pwn-trigger', trigger.trigger_name)
+
+    def test_authenticated_other_put_endpoint_refuses_trigger(self):
+        # Authenticated but NOT put_conf: reduced set -> Trigger refused,
+        # the callback must not run.
+        self.start_server()
+        client = HTTPClient(address='127.0.0.1', port=self.port,
+                            timeout=5, data_timeout=5, token=TOKEN)
+        with self.assertRaises(HTTPException):
+            client.put('push_stuff', self._trigger_payload())
+        self.assertIsNone(self.interface.stuff)
+
+    def test_authenticated_other_put_endpoint_accepts_normal_classes(self):
+        # The reduced set still allows ordinary classes.
+        from shinken.external_command import ExternalCommand
+        self.start_server()
+        client = HTTPClient(address='127.0.0.1', port=self.port,
+                            timeout=5, data_timeout=5, token=TOKEN)
+        cmd = ExternalCommand('PROCESS_SERVICE_CHECK_RESULT;h;s;0;ok')
+        client.put('push_stuff', serialize([cmd]))
+        self.assertIsNotNone(self.interface.stuff)
+        self.assertEqual('PROCESS_SERVICE_CHECK_RESULT;h;s;0;ok',
+                         self.interface.stuff[0].cmd_line)
+
+    def test_unauthenticated_put_conf_trigger_gets_401_before_deserialize(self):
+        # Already covered by the PoC test, asserted here at the pickle
+        # level: no deserialization happens at all.
+        self.start_server()
+        client = HTTPClient(address='127.0.0.1', port=self.port,
+                            timeout=5, data_timeout=5, token='')
+        with self.assertRaises(HTTPException):
+            client.put('put_conf', self._trigger_payload())
+        self.assertIsNone(self.interface.new_conf)
+
+
+class TestDeserializeAllowedClassesUnit(unittest.TestCase):
+    """Unit tests of deserialize(allowed_classes=...)."""
+
+    def test_reduced_set_refuses_trigger(self):
+        from shinken.objects.trigger import Trigger
+        from shinken.safepickle import PICKLE_SAFE_REDUCED
+        from shinken.serializer import deserialize
+        trigger = Trigger({'trigger_name': 'x', 'code_src': 'pass'})
+        payload = serialize([trigger])
+        with self.assertRaises(ValueError):
+            deserialize(payload, allowed_classes=PICKLE_SAFE_REDUCED)
+
+    def test_reduced_set_refuses_command(self):
+        from shinken.objects.command import Command
+        from shinken.safepickle import PICKLE_SAFE_REDUCED
+        from shinken.serializer import deserialize
+        cmd = Command({'command_name': 'x', 'command_line': '/bin/true'})
+        payload = serialize([cmd])
+        with self.assertRaises(ValueError):
+            deserialize(payload, allowed_classes=PICKLE_SAFE_REDUCED)
+
+    def test_reduced_set_accepts_normal_classes(self):
+        from shinken.external_command import ExternalCommand
+        from shinken.safepickle import PICKLE_SAFE_REDUCED
+        from shinken.serializer import deserialize
+        cmd = ExternalCommand('PROCESS_HOST_CHECK_RESULT;h;0;ok')
+        payload = serialize([cmd])
+        back = deserialize(payload, allowed_classes=PICKLE_SAFE_REDUCED)
+        self.assertEqual('PROCESS_HOST_CHECK_RESULT;h;0;ok', back[0].cmd_line)
+
+    def test_default_keeps_full_whitelist_backward_compatible(self):
+        from shinken.objects.trigger import Trigger
+        from shinken.serializer import deserialize
+        trigger = Trigger({'trigger_name': 'x', 'code_src': 'pass'})
+        payload = serialize([trigger])
+        back = deserialize(payload)  # no allowed_classes -> full set
+        self.assertEqual('x', back[0].trigger_name)
+
+    def test_reduced_set_excludes_exactly_code_bearing_classes(self):
+        from shinken.safepickle import (PICKLE_SAFE, PICKLE_SAFE_REDUCED,
+                                        CODE_BEARING_CLASSES)
+        full = frozenset((m, n) for m, names in PICKLE_SAFE.items() for n in names)
+        self.assertEqual(full - CODE_BEARING_CLASSES, PICKLE_SAFE_REDUCED)
+        self.assertIn(('shinken.objects.trigger', 'Trigger'), CODE_BEARING_CLASSES)
+        self.assertIn(('shinken.objects.command', 'Command'), CODE_BEARING_CLASSES)
 
 
 if __name__ == '__main__':

@@ -104,15 +104,49 @@ PICKLE_SAFE = {
 }
 
 
-def find_class(module, name):
-    if module not in PICKLE_SAFE:
-        raise ValueError('Attempting to unpickle unsafe module %s' % module)
-    __import__(module)
-    mod = sys.modules[module]
-    if name not in PICKLE_SAFE[module]:
-        raise ValueError('Attempting to unpickle unsafe class %s/%s' %
-                         (module, name))
-    return getattr(mod, name)
+# Classes carrying executable code or administrative power (their code_src /
+# command_line is executed or evaluated when the object is used). They are
+# excluded from the reduced set used by default on HTTP endpoints: only
+# authenticated put_conf endpoints, which legitimately receive full
+# configurations, may deserialize them (PICKLE_SAFE conditioned on authn).
+CODE_BEARING_CLASSES = frozenset([
+    ('shinken.objects.trigger', 'Trigger'),
+    ('shinken.objects.trigger', 'Triggers'),
+    ('shinken.objects.command', 'DummyCommand'),
+    ('shinken.objects.command', 'Command'),
+    ('shinken.objects.command', 'Commands'),
+])
+
+# Reduced whitelist: PICKLE_SAFE minus the code-bearing classes, as a
+# frozenset of (module, class) tuples usable as allowed_classes.
+PICKLE_SAFE_REDUCED = frozenset(
+    (module, name)
+    for module, names in PICKLE_SAFE.items()
+    for name in names
+    if (module, name) not in CODE_BEARING_CLASSES
+)
+
+
+def make_find_class(allowed_classes=None):
+    """Build a find_class function for SafeUnpickler.
+
+    :param allowed_classes: optional set of (module, class) tuples
+    restricting the deserializable classes. None keeps the full
+    PICKLE_SAFE whitelist (historical behavior).
+    """
+    def find_class(module, name):
+        if module not in PICKLE_SAFE:
+            raise ValueError('Attempting to unpickle unsafe module %s' % module)
+        if name not in PICKLE_SAFE[module]:
+            raise ValueError('Attempting to unpickle unsafe class %s/%s' %
+                             (module, name))
+        if allowed_classes is not None and (module, name) not in allowed_classes:
+            raise ValueError('Attempting to unpickle non-allowed class %s/%s' %
+                             (module, name))
+        __import__(module)
+        mod = sys.modules[module]
+        return getattr(mod, name)
+    return find_class
 
 
 import pickle
@@ -120,4 +154,9 @@ import pickle
 
 class SafeUnpickler(pickle.Unpickler):
 
-    find_class = staticmethod(find_class)
+    def __init__(self, *args, **kwargs):
+        self._allowed_classes = kwargs.pop('allowed_classes', None)
+        pickle.Unpickler.__init__(self, *args, **kwargs)
+        # Instance attribute shadows the class-level method: each unpickler
+        # can be restricted to a subset of the whitelist.
+        self.find_class = make_find_class(self._allowed_classes)

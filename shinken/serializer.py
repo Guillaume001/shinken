@@ -50,11 +50,15 @@ def serialize(obj):
         raise SerializeError(e)
 
 
-def deserialize(payload):
+def deserialize(payload, allowed_classes=None):
     """
     Deserializes an object got from an HTTP request, for instance
 
-    :param bytes obj: The payload to deserialize
+    :param bytes payload: The payload to deserialize
+    :param allowed_classes: optional set of (module, class) tuples
+    restricting the deserializable classes (PICKLE_SAFE conditioning:
+    reduced set by default on HTTP endpoints, full set only on
+    authenticated put_conf). None keeps the full whitelist.
     :rtype: bytes
     :terun: The serialized object
     """
@@ -63,7 +67,8 @@ def deserialize(payload):
             raw = zlib.decompress(payload.read())
         else:
             raw = zlib.decompress(payload)
-        return SafeUnpickler(io.BytesIO(raw)).load()
+        return SafeUnpickler(io.BytesIO(raw),
+                             allowed_classes=allowed_classes).load()
     except pickle.PickleError as e:
         logger.error("Failed to serialize payload: %s", e)
         logger.error(traceback.format_exc())
