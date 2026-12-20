@@ -58,6 +58,18 @@ class ExternalCommand(object):
         # core-generated commands keep from_network=False and their
         # internal pass.
         self.from_network = False
+        # Trusted local origin marker: True only for commands read from
+        # the LOCAL command FIFO (nagios.cmd) by the arbiter -- the
+        # historical Nagios CMD path, where the filesystem permissions
+        # of the fifo (0660 nagios:nagios) are the authentication.
+        # Set ONLY by ExternalCommandManager.get() (the local fifo read
+        # path). Such commands keep their internal pass even when
+        # relayed over the network to a scheduler (audit follow-up:
+        # the local arbiter FIFO is a trusted command path again).
+        # Caveat documented in the commit: a token holder could forge
+        # this marker, but gains nothing they could not already do by
+        # claiming an authorized author name.
+        self.from_local_fifo = False
 
 
 def stamp_network_origin(payload, _depth=0):
@@ -71,9 +83,16 @@ def stamp_network_origin(payload, _depth=0):
     shapes are covered. Plain strings cannot carry the marker: callers
     that wrap raw command strings into ExternalCommand later keep the
     historical internal treatment (documented residual: the receiver ->
-    scheduler hop forwards cmd_line strings whose author identity is
-    lost; authorization was already enforced upstream at the receiver's
-    own resolve_command).
+    scheduler hop forwarded cmd_line strings whose author identity was
+    lost; fixed by propagating the objects -- see the receiver relay
+    commit).
+
+    The from_local_fifo marker is deliberately NOT cleared here: it is
+    set only by the trusted local FIFO read path and must survive the
+    arbiter -> scheduler relay so FIFO commands keep their internal
+    pass (audit follow-up: local arbiter FIFO = trusted command path).
+    Caveat: a token holder could forge the marker, but gains nothing
+    they could not already do by claiming an authorized author name.
 
     Local core-generated commands never transit through a network
     endpoint, so they keep from_network=False and their internal pass.
@@ -494,6 +513,24 @@ class ExternalCommandManager(object):
                 old_umask = os.umask(0)
                 try:
                     os.mkfifo(self.pipe_path, 0o660)
+                    # Hardening (audit follow-up: local FIFO = trusted
+                    # command path, so its permissions ARE the
+                    # authentication): force the mode explicitly (never
+                    # rely on the umask) and, when the daemon was
+                    # started as root, hand the fifo to the nagios
+                    # user/group so only the monitoring account can
+                    # write commands (best effort: ignore failures,
+                    # the mode check below still applies).
+                    os.chmod(self.pipe_path, 0o660)
+                    if os.geteuid() == 0:
+                        try:
+                            import grp
+                            import pwd
+                            os.chown(self.pipe_path,
+                                     pwd.getpwnam('nagios').pw_uid,
+                                     grp.getgrnam('nagios').gr_gid)
+                        except (KeyError, OSError, ImportError):
+                            pass
                     # py3: open(path, 'w+') on a fifo raises
                     # io.UnsupportedOperation (a fifo is not seekable),
                     # which the OSError handler below did not catch.
@@ -511,20 +548,36 @@ class ExternalCommandManager(object):
 
 
     def get(self):
-        buf = os.read(self.fifo, 8096)
+        # py3: os.read returns bytes; the command fragments buffer is a
+        # str. Decode once here (pre-existing py3 bug: the str+bytes
+        # concatenation below raised TypeError, so the local FIFO read
+        # path never worked on python 3 -- fixed as part of restoring
+        # the local FIFO as a trusted command path).
+        buf = os.read(self.fifo, 8096).decode('utf-8', 'replace')
         r = []
         fullbuf = len(buf) == 8096 and True or False
         # If the buffer ended with a fragment last time, prepend it here
         buf = self.cmd_fragments + buf
         buflen = len(buf)
         self.cmd_fragments = ''
+
+        def fifo_command(line):
+            # Local FIFO read path = TRUSTED origin (audit follow-up:
+            # the local arbiter FIFO is a trusted command path, its
+            # filesystem permissions are the authentication). Mark the
+            # command so the internal pass survives the relay to the
+            # schedulers over the network.
+            cmd = ExternalCommand(line)
+            cmd.from_local_fifo = True
+            return cmd
+
         if fullbuf and buf[-1] != '\n':
             # The buffer was full but ends with a command fragment
-            r.extend([ExternalCommand(s) for s in (buf.split('\n'))[:-1] if s])
+            r.extend([fifo_command(s) for s in (buf.split('\n'))[:-1] if s])
             self.cmd_fragments = (buf.split('\n'))[-1]
         elif buflen:
             # The buffer is either half-filled or full with a '\n' at the end.
-            r.extend([ExternalCommand(s) for s in buf.split('\n') if s])
+            r.extend([fifo_command(s) for s in buf.split('\n') if s])
         else:
             # The buffer is empty. We "reset" the fifo here. It will be
             # re-opened in the main loop.
@@ -568,16 +621,22 @@ class ExternalCommandManager(object):
         # never break.
         author = getattr(excmd, 'author', None)
         from_network = getattr(excmd, 'from_network', False)
+        from_local_fifo = getattr(excmd, 'from_local_fifo', False)
         conf = getattr(self, 'conf', None)
         if getattr(conf, 'enforce_command_authorization', False):
-            if from_network and author is None:
+            if from_network and author is None and not from_local_fifo:
                 # Audit bypass fix (fail-closed network): a command
                 # received from the network WITHOUT an explicit author
                 # must not be treated as an internal/system command --
                 # that was the bypass (a forged satellite answer with
                 # author=None sailed through as « internal »). Local
                 # core-generated commands (from_network=False) keep
-                # their internal pass.
+                # their internal pass, and so do commands read from the
+                # LOCAL arbiter FIFO (from_local_fifo=True): that read
+                # path is trusted (fifo permissions are the
+                # authentication, historical Nagios CMD behavior) and
+                # the marker travels with the command when the arbiter
+                # relays it to the schedulers.
                 logger.warning(
                     "External command REFUSED: network-received command "
                     "without author (fail-closed, enforce_command_authorization "
