@@ -71,6 +71,17 @@ class TestCliInstallLocal(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(moddir, 'package.json')))
         self.assertTrue(os.path.isfile(os.path.join(moddir, 'module', 'module.py')))
 
+    def test_install_sanitizes_name(self):
+        # a name that is not a valid Python identifier (dashes) must be
+        # turned into a valid one for the install directory, because the
+        # directory name is used as the module's import name.
+        files = dict(self.files)
+        files['package.json'] = json.dumps({'name': 'logstore-sqlite', 'version': '1.0'})
+        _make_zip(self.zip, files)
+        self.assertEqual(0, self._install())
+        self.assertTrue(os.path.isdir(os.path.join(self.dest, 'logstore_sqlite')))
+        self.assertFalse(os.path.exists(os.path.join(self.dest, 'logstore-sqlite')))
+
     def test_install_zip_with_top_level_folder(self):
         # a single root folder in the zip must be stripped transparently
         _make_zip(self.zip, self.files, root='dummy-1.0')

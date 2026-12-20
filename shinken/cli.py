@@ -34,6 +34,7 @@ It is extracted into the modules directory that the daemons load from
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import zipfile
@@ -94,6 +95,22 @@ def _safe_members(zf, prefix):
         yield rel, info
 
 
+def _module_dir_name(name):
+    """Turn a package.json ``name`` into a valid Python import identifier.
+
+    The install directory name is used as the module's import name by
+    ModulesManager (``import_module('<dir>.module')``), so it must be a
+    valid identifier: dashes and other invalid characters become
+    underscores (e.g. ``logstore-sqlite`` -> ``logstore_sqlite``).
+    """
+    ident = re.sub(r'\W', '_', name)
+    if ident and ident[0].isdigit():
+        ident = '_' + ident
+    if not ident.isidentifier():
+        raise CliError('module name %r is not a valid Python identifier' % name)
+    return ident
+
+
 def cmd_install_local(args):
     zippath = args.zipfile
     dest_root = args.dest or DEFAULT_MODULES_DIR
@@ -106,7 +123,7 @@ def cmd_install_local(args):
     with zipfile.ZipFile(zippath) as zf:
         prefix, meta = _read_package_json(zf)
         name = meta['name']
-        dest_dir = os.path.join(dest_root, name)
+        dest_dir = os.path.join(dest_root, _module_dir_name(name))
 
         if os.path.exists(dest_dir):
             if not args.force:
