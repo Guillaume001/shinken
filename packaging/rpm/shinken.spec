@@ -128,6 +128,7 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 
 %files
 %license COPYING
+%{_prefix}/bin/shinken
 %{_prefix}/bin/shinken-discovery
 %{_prefix}/lib/shinken/
 %{_prefix}/lib/tmpfiles.d/shinken.conf
