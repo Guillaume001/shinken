@@ -31,7 +31,8 @@ import zipfile
 import __import_shinken
 del __import_shinken
 
-from shinken.cli import main
+from shinken.cli import (main, _read_shinken_config, _default_install_dirs,
+                         DEFAULT_MODULES_DIR, DEFAULT_ETC_DIR)
 
 
 def _make_zip(path, files, root=None):
@@ -129,6 +130,103 @@ class TestCliInstallLocal(unittest.TestCase):
         })
         self.assertEqual(1, self._install())
         self.assertFalse(os.path.exists(os.path.join(self.tmpdir, 'escaped.txt')))
+
+
+class TestCliConfigDefaults(unittest.TestCase):
+    """modules_dir / etc_dir defaults read from the shinken config file."""
+
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix='shinken-cli-test-')
+        self.etc_dir = os.path.join(self.tmpdir, 'etc')
+        os.makedirs(self.etc_dir)
+        self.config = os.path.join(self.etc_dir, 'shinken.cfg')
+        self.modules_dir = os.path.join(self.tmpdir, 'modules-from-config')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _write_config(self, content):
+        with open(self.config, 'w') as f:
+            f.write(content)
+
+    def test_parse_config_file(self):
+        self._write_config('\n'.join([
+            '# a comment',
+            '',
+            'workdir=/var/lib/shinken',
+            'modules_dir = %s ' % self.modules_dir,
+            '# modules_dir=/ignored/commented',
+            'foo=bar=baz',
+            '',
+        ]))
+        settings = _read_shinken_config(self.config)
+        self.assertEqual(self.modules_dir, settings['modules_dir'])
+        self.assertEqual('/var/lib/shinken', settings['workdir'])
+        # only the first '=' splits key from value
+        self.assertEqual('bar=baz', settings['foo'])
+        # commented out settings are ignored
+        self.assertNotIn('/ignored/commented', settings.values())
+
+    def test_defaults_read_from_config(self):
+        self._write_config('modules_dir=%s\n' % self.modules_dir)
+        modules_dir, etc_dir = _default_install_dirs(self.config)
+        self.assertEqual(self.modules_dir, modules_dir)
+        # etc dir is deduced from the location of the shinken.cfg read
+        self.assertEqual(self.etc_dir, etc_dir)
+
+    def test_defaults_fallback_when_config_absent(self):
+        absent = os.path.join(self.tmpdir, 'no-such-dir', 'shinken.cfg')
+        modules_dir, etc_dir = _default_install_dirs(absent)
+        self.assertEqual(DEFAULT_MODULES_DIR, modules_dir)
+        self.assertEqual(DEFAULT_ETC_DIR, etc_dir)
+
+    def test_defaults_fallback_when_modules_dir_missing(self):
+        self._write_config('workdir=/var/lib/shinken\n')
+        modules_dir, etc_dir = _default_install_dirs(self.config)
+        self.assertEqual(DEFAULT_MODULES_DIR, modules_dir)
+        # the config file was read: etc dir is still its dirname
+        self.assertEqual(self.etc_dir, etc_dir)
+
+    def test_parse_missing_file_returns_empty(self):
+        self.assertEqual({}, _read_shinken_config(
+            os.path.join(self.tmpdir, 'nope.cfg')))
+
+    def _make_zip(self):
+        zip_path = os.path.join(self.tmpdir, 'module.zip')
+        _make_zip(zip_path, {
+            'package.json': json.dumps({'name': 'dummy', 'version': '1.0'}),
+            'module/__init__.py': '# code\n',
+            'etc/modules/dummy.cfg': 'define module { module_name dummy }\n',
+        })
+        return zip_path
+
+    def test_install_uses_config_defaults(self):
+        # no --modules-dir / --etc-dir: both come from the config file
+        self._write_config('modules_dir=%s\n' % self.modules_dir)
+        zip_path = self._make_zip()
+        rc = main(['install', '--local', zip_path, '--config', self.config])
+        self.assertEqual(0, rc)
+        self.assertTrue(os.path.isfile(
+            os.path.join(self.modules_dir, 'dummy', '__init__.py')))
+        # config merged into the directory holding the shinken.cfg read
+        self.assertTrue(os.path.isfile(
+            os.path.join(self.etc_dir, 'modules', 'dummy.cfg')))
+
+    def test_install_flags_override_config(self):
+        # --modules-dir / --etc-dir always win over the config file
+        self._write_config('modules_dir=%s\n' % self.modules_dir)
+        zip_path = self._make_zip()
+        other_modules = os.path.join(self.tmpdir, 'modules-override')
+        other_etc = os.path.join(self.tmpdir, 'etc-override')
+        rc = main(['install', '--local', zip_path, '--config', self.config,
+                   '--modules-dir', other_modules, '--etc-dir', other_etc])
+        self.assertEqual(0, rc)
+        self.assertTrue(os.path.isfile(
+            os.path.join(other_modules, 'dummy', '__init__.py')))
+        self.assertTrue(os.path.isfile(
+            os.path.join(other_etc, 'modules', 'dummy.cfg')))
+        self.assertFalse(os.path.exists(
+            os.path.join(self.modules_dir, 'dummy')))
 
 
 if __name__ == '__main__':

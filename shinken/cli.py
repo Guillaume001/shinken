@@ -30,11 +30,18 @@ module code in ``module/`` and its configuration in ``etc/``. Installation
 splits the two, the same way the historical Shinken CLI did:
 
 * the **contents** of ``module/`` are copied flat into
-  ``<modules-dir>/<name>/`` (default ``/var/lib/shinken/modules``), which is
-  the directory the daemons load modules from (``modules_dir``);
-* the **contents** of ``etc/`` are merged into ``<etc-dir>/`` (default
+  ``<modules-dir>/<name>/`` (default: the ``modules_dir`` setting of
+  the shinken configuration file, else ``/var/lib/shinken/modules``),
+  which is the directory the daemons load modules from
+  (``modules_dir``);
+* the **contents** of ``etc/`` are merged into ``<etc-dir>/`` (default:
+  the directory holding the shinken configuration file, else
   ``/etc/shinken``), so ``etc/modules/foo.cfg`` lands in
   ``/etc/shinken/modules/foo.cfg`` where ``cfg_dir=modules`` reads it.
+
+Both defaults can be overridden with ``--modules-dir`` / ``--etc-dir``,
+and the configuration file read for the defaults can be overridden
+with ``--config``.
 """
 
 import argparse
@@ -50,10 +57,52 @@ import zipfile
 # (daemon.py find_modules_path) and where cfg_dir reads configuration.
 DEFAULT_MODULES_DIR = '/var/lib/shinken/modules'
 DEFAULT_ETC_DIR = '/etc/shinken'
+# Shinken main configuration file, read for the modules_dir setting.
+DEFAULT_CONFIG_FILE = '/etc/shinken/shinken.cfg'
 
 
 class CliError(Exception):
     """A user-facing error: printed without a traceback."""
+
+
+def _read_shinken_config(path):
+    """Parse a shinken configuration file into a ``{key: value}`` dict.
+
+    Simple line-by-line parser: blank lines and ``#`` comments are
+    ignored, whitespace around keys and values is stripped, and only
+    the first ``=`` of a line splits key from value. Returns an empty
+    dict when the file does not exist or cannot be read.
+    """
+    settings = {}
+    try:
+        with open(path, 'r') as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith('#') or '=' not in line:
+                    continue
+                key, _, value = line.partition('=')
+                settings[key.strip()] = value.strip()
+    except OSError:
+        pass
+    return settings
+
+
+def _default_install_dirs(config_path):
+    """Return the default ``(modules_dir, etc_dir)`` from the shinken config.
+
+    ``modules_dir`` is the ``modules_dir=`` setting of the configuration
+    file at ``config_path``; ``etc_dir`` is the directory holding that
+    file. When the file is absent (or defines no ``modules_dir``), the
+    built-in defaults are used instead.
+    """
+    if os.path.isfile(config_path):
+        settings = _read_shinken_config(config_path)
+        modules_dir = settings.get('modules_dir') or DEFAULT_MODULES_DIR
+        etc_dir = os.path.dirname(os.path.abspath(config_path))
+    else:
+        modules_dir = DEFAULT_MODULES_DIR
+        etc_dir = DEFAULT_ETC_DIR
+    return modules_dir, etc_dir
 
 
 def _read_package_json(zf):
@@ -132,8 +181,12 @@ def _extract_zip(zf, prefix, dest):
 
 def cmd_install_local(args):
     zippath = args.zipfile
-    modules_dir = args.modules_dir or DEFAULT_MODULES_DIR
-    etc_dir = args.etc_dir or DEFAULT_ETC_DIR
+    # Destination defaults come from the shinken configuration file;
+    # --modules-dir / --etc-dir always override them.
+    config_path = getattr(args, 'config', None) or DEFAULT_CONFIG_FILE
+    default_modules_dir, default_etc_dir = _default_install_dirs(config_path)
+    modules_dir = args.modules_dir or default_modules_dir
+    etc_dir = args.etc_dir or default_etc_dir
 
     if not os.path.isfile(zippath):
         raise CliError('no such file: %s' % zippath)
@@ -203,9 +256,15 @@ def main(argv=None):
     install.add_argument('--local', dest='zipfile', metavar='ZIPFILE',
                          help='install a module from a local zip file')
     install.add_argument('--modules-dir', metavar='DIR', default=None,
-                         help='where module code goes (default: %s)' % DEFAULT_MODULES_DIR)
+                         help='where module code goes (default: modules_dir of '
+                              '%s, else %s)' % (DEFAULT_CONFIG_FILE, DEFAULT_MODULES_DIR))
     install.add_argument('--etc-dir', metavar='DIR', default=None,
-                         help='where module configuration is merged (default: %s)' % DEFAULT_ETC_DIR)
+                         help='where module configuration is merged (default: '
+                              'the directory of %s, else %s)'
+                              % (DEFAULT_CONFIG_FILE, DEFAULT_ETC_DIR))
+    install.add_argument('--config', metavar='FILE', default=DEFAULT_CONFIG_FILE,
+                         help='shinken configuration file read for the default '
+                              'directories (default: %s)' % DEFAULT_CONFIG_FILE)
     install.add_argument('--force', action='store_true',
                          help='overwrite an already installed module')
 
