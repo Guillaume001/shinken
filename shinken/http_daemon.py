@@ -38,6 +38,7 @@ import hmac
 import threading
 import traceback
 import io
+import re
 from bottle import abort
 
 try:
@@ -424,12 +425,16 @@ def scan_executable_content(payload, _depth=0):
     Returns {'triggers': [trigger names with code_src],
              'commands': <number of commands with command_line>,
              'actions': <number of action objects with a command>,
-             'suspicious_actions': [<sample of chaining commands>]}
-    Command and Action objects are counted but never refused: every
-    legitimate configuration and dispatch carries commands.
+             'suspicious_actions': [<sample of chaining commands>],
+             'modules': <number of Module conf objects>,
+             'suspicious_modules': [<module samples with invalid type or
+                                     sensitive attributes>]}
+    Command, Action and Module objects are counted but never refused:
+    every legitimate configuration and dispatch carries them.
     """
     result = {'triggers': [], 'commands': 0, 'actions': 0,
-              'suspicious_actions': []}
+              'suspicious_actions': [], 'modules': 0,
+              'suspicious_modules': []}
     if _depth > 6:
         return result
 
@@ -438,6 +443,8 @@ def scan_executable_content(payload, _depth=0):
         result['commands'] += sub['commands']
         result['actions'] += sub['actions']
         result['suspicious_actions'].extend(sub['suspicious_actions'])
+        result['modules'] += sub['modules']
+        result['suspicious_modules'].extend(sub['suspicious_modules'])
 
     # Nested serialized configuration (scheduler conf_package 'conf'
     # value is serialize(Config) bytes): deserialize with the full
@@ -492,6 +499,28 @@ def scan_executable_content(payload, _depth=0):
             if any(pattern in command
                    for pattern in (';', '`', '$(', '&&', '||')):
                 result['suspicious_actions'].append(command[:120])
+        return result
+    if my_type == 'module':
+        # Audit G10: Module conf objects are passed to real module
+        # constructors (modulesmanager.get_instances ->
+        # module.get_instance(mod_conf)) whose attributes drive file
+        # paths and sockets. Validate the module_type format and report
+        # sensitive attributes (database_file, socket, host) so pushed
+        # module configurations are audit-logged. Never refused here:
+        # legitimate dispatches carry Module confs.
+        module_type = str(getattr(payload, 'module_type', '') or '')
+        name = str(getattr(payload, 'module_name', None)
+                   or getattr(payload, 'get_name', lambda: '?')())
+        result['modules'] += 1
+        sensitive = []
+        for attr in ('database_file', 'socket', 'host'):
+            value = getattr(payload, attr, None)
+            if value:
+                sensitive.append('%s=%r' % (attr, str(value)[:80]))
+        if sensitive or not re.match(r'^[A-Za-z0-9_-]+$', module_type):
+            result['suspicious_modules'].append(
+                '%s(type=%r%s)' % (name, module_type,
+                                   (', ' + ', '.join(sensitive)) if sensitive else ''))
         return result
 
     # Config-like containers: scan their triggers/commands collections.
@@ -682,7 +711,8 @@ class HTTPDaemon(object):
 
         - Always logs a WARNING when the received payload carries
           executable content (Trigger code_src, Command command_line,
-          or Action commands with shell chaining patterns), with the
+          Action commands with shell chaining patterns, or Module confs
+          with sensitive attributes / invalid module_type), with the
           client address: detection capability for a stolen token
           pushing code. Legitimate action dispatches (plugin
           invocations without chaining) are counted but NOT logged, to
@@ -696,20 +726,25 @@ class HTTPDaemon(object):
         """
         findings = scan_executable_content(params)
         if findings['triggers'] or findings['commands'] \
-                or findings['suspicious_actions']:
+                or findings['suspicious_actions'] \
+                or findings['suspicious_modules']:
             logger.warning(
                 "HTTP: /%s received a payload with executable content "
                 "from %s: %d trigger(s) with code_src [%s], %d command(s) "
                 "with command_line, %d action(s) with command (%d "
-                "suspicious: %s). If this dispatch is unexpected, the "
-                "inter-daemon token may be compromised.",
+                "suspicious: %s), %d module conf(s) (%d with sensitive "
+                "attributes or invalid type: %s). If this dispatch is "
+                "unexpected, the inter-daemon token may be compromised.",
                 cbname, bottle.request.remote_addr,
                 len(findings['triggers']),
                 ', '.join(findings['triggers'][:10]) or '-',
                 findings['commands'],
                 findings['actions'],
                 len(findings['suspicious_actions']),
-                '; '.join(findings['suspicious_actions'][:5]) or '-')
+                '; '.join(findings['suspicious_actions'][:5]) or '-',
+                findings['modules'],
+                len(findings['suspicious_modules']),
+                '; '.join(findings['suspicious_modules'][:5]) or '-')
         if findings['triggers'] and self.put_conf_refuse_code_triggers:
             logger.critical(
                 "HTTP: /%s REFUSED from %s: configuration carries Trigger "

@@ -37,6 +37,7 @@ from shinken.http_client import HTTPClient, HTTPException
 from shinken.serializer import serialize, deserialize
 from shinken.objects.trigger import Trigger
 from shinken.objects.command import Command
+from shinken.objects.module import Module
 from shinken.check import Check
 from shinken.eventhandler import EventHandler
 from shinken.notification import Notification
@@ -90,13 +91,16 @@ class TestScanExecutableContent(unittest.TestCase):
 
     def test_clean_payload(self):
         self.assertEqual({'triggers': [], 'commands': 0, 'actions': 0,
-                          'suspicious_actions': []},
+                          'suspicious_actions': [], 'modules': 0,
+                          'suspicious_modules': []},
                          scan_executable_content({'magic': 42}))
         self.assertEqual({'triggers': [], 'commands': 0, 'actions': 0,
-                          'suspicious_actions': []},
+                          'suspicious_actions': [], 'modules': 0,
+                          'suspicious_modules': []},
                          scan_executable_content(None))
         self.assertEqual({'triggers': [], 'commands': 0, 'actions': 0,
-                          'suspicious_actions': []},
+                          'suspicious_actions': [], 'modules': 0,
+                          'suspicious_modules': []},
                          scan_executable_content('just a string'))
 
     def test_trigger_with_code_src_detected(self):
@@ -191,6 +195,58 @@ class TestScanExecutableContent(unittest.TestCase):
         findings = scan_executable_content(payload)
         self.assertEqual(2, findings['actions'])
         self.assertEqual(1, len(findings['suspicious_actions']))
+
+    # ---- audit G10: Module conf objects ----
+
+    def make_module(self, module_type='livestatus', **attrs):
+        m = Module({'module_name': 'testmodule', 'module_type': module_type})
+        for k, v in attrs.items():
+            setattr(m, k, v)
+        return m
+
+    def test_module_with_valid_type_no_sensitive_attrs(self):
+        findings = scan_executable_content(self.make_module())
+        self.assertEqual(1, findings['modules'])
+        self.assertEqual([], findings['suspicious_modules'])
+
+    def test_module_with_sensitive_attributes_is_reported(self):
+        findings = scan_executable_content(self.make_module(
+            database_file='/tmp/pwn.db', socket='/tmp/pwn.sock',
+            host='evil.example.com'))
+        self.assertEqual(1, findings['modules'])
+        self.assertEqual(1, len(findings['suspicious_modules']))
+        sample = findings['suspicious_modules'][0]
+        self.assertIn('database_file', sample)
+        self.assertIn('socket', sample)
+        self.assertIn('host', sample)
+
+    def test_module_with_invalid_type_is_reported(self):
+        for bad_type in ('../../etc', 'os;rm -rf', 'my module', ''):
+            findings = scan_executable_content(self.make_module(bad_type))
+            self.assertEqual(1, len(findings['suspicious_modules']),
+                             'invalid module_type %r not reported' % bad_type)
+
+    def test_module_in_conf_package_shape(self):
+        package = {'conf': serialize({'commands': [make_command()]}),
+                   'modules': [self.make_module(host='127.0.0.1')],
+                   'instance_name': 'sched1'}
+        findings = scan_executable_content(package)
+        self.assertEqual(1, findings['modules'])
+        self.assertEqual(1, len(findings['suspicious_modules']))
+        self.assertIn('host', findings['suspicious_modules'][0])
+
+    def test_module_refused_on_non_put_conf_endpoints(self):
+        # Audit G10: Module objects are code-bearing -- the REDUCED set
+        # (used by every PUT endpoint except authenticated put_conf)
+        # must refuse them.
+        from shinken.safepickle import PICKLE_SAFE_REDUCED, PICKLE_SAFE
+        payload = serialize({'modules': [self.make_module()]})
+        with self.assertRaises(ValueError):
+            deserialize(payload, allowed_classes=PICKLE_SAFE_REDUCED)
+        # ... while the FULL set (authenticated put_conf) still accepts.
+        back = deserialize(payload)
+        self.assertEqual('livestatus', back['modules'][0].module_type)
+        self.assertIn('Module', PICKLE_SAFE['shinken.objects.module'])
 
     def test_command_counted_but_not_a_trigger(self):
         findings = scan_executable_content(make_command())
@@ -446,6 +502,50 @@ class TestPutConfScanIntegration(unittest.TestCase):
             client.put('push_actions', serialize(payload))
             self.assertIsNotNone(self.interface.pushed_actions,
                                  'actions must never be refused')
+        finally:
+            self.stop_log_capture()
+
+    # ---- audit G10: Module conf objects ----
+
+    def test_put_conf_with_module_passes_and_warns_on_sensitive_attrs(self):
+        # A legitimate put_conf carrying a Module conf (with a host
+        # attribute, like the real livestatus module conf) is accepted
+        # and audit-logged (audit G10).
+        self.start_server(refuse_code_triggers=False)
+        try:
+            client = self.client()
+            module = Module({'module_name': 'livestatus',
+                             'module_type': 'livestatus'})
+            module.host = '127.0.0.1'
+            payload = {'conf': serialize({'commands': [make_command()]}),
+                       'modules': [module], 'instance_name': 'sched1'}
+            client.put('put_conf', serialize(payload))
+            self.assertIsNotNone(self.interface.new_conf)
+            warnings = [r for r in self.log_records
+                        if r.levelname == 'WARNING'
+                        and 'executable content' in r.getMessage()]
+            self.assertTrue(warnings)
+            self.assertIn('module', warnings[0].getMessage())
+            self.assertIn('host', warnings[0].getMessage())
+        finally:
+            self.stop_log_capture()
+
+    def test_non_put_conf_put_carrying_module_is_refused(self):
+        # Audit G10: Module objects are code-bearing -- a PUT endpoint
+        # other than authenticated put_conf (here push_actions, which
+        # deserializes with the REDUCED set) must refuse them at
+        # deserialization time, before any callback.
+        self.start_server(refuse_code_triggers=False)
+        try:
+            client = self.client()
+            module = Module({'module_name': 'evil', 'module_type': 'livestatus'})
+            module.database_file = '/tmp/pwn.db'
+            with self.assertRaises(HTTPException) as ctx:
+                client.put('push_actions',
+                           serialize({'modules': [module], 'sched_id': 1}))
+            self.assertIn('500', str(ctx.exception))
+            self.assertIsNone(self.interface.pushed_actions,
+                              'the callback must not run on a refused payload')
         finally:
             self.stop_log_capture()
 

@@ -105,12 +105,19 @@ PICKLE_SAFE = {
 # excluded from the reduced set used by default on HTTP endpoints: only
 # authenticated put_conf endpoints, which legitimately receive full
 # configurations, may deserialize them (PICKLE_SAFE conditioned on authn).
+# Module objects are included (audit G10): a forged Module conf is passed
+# to real module constructors (get_instance) whose attributes drive file
+# paths and sockets (database_file, socket, host...), so they must not be
+# deserializable on every PUT endpoint -- only on authenticated put_conf,
+# the single legitimate flow carrying them (dispatcher conf_package).
 CODE_BEARING_CLASSES = frozenset([
     ('shinken.objects.trigger', 'Trigger'),
     ('shinken.objects.trigger', 'Triggers'),
     ('shinken.objects.command', 'DummyCommand'),
     ('shinken.objects.command', 'Command'),
     ('shinken.objects.command', 'Commands'),
+    ('shinken.objects.module', 'Module'),
+    ('shinken.objects.module', 'Modules'),
 ])
 
 # Reduced whitelist: PICKLE_SAFE minus the code-bearing classes, as a
