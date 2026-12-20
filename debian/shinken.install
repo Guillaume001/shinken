@@ -1,4 +1,5 @@
 usr/lib/shinken
+usr/bin/shinken
 usr/bin/shinken-discovery
 usr/lib/tmpfiles.d/shinken.conf
 etc/logrotate.d/shinken
