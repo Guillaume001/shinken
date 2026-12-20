@@ -453,7 +453,11 @@ def scan_executable_content(payload, _depth=0):
     my_type = getattr(payload, 'my_type', None)
     if my_type == 'trigger':
         code_src = getattr(payload, 'code_src', '') or ''
-        if isinstance(code_src, str) and code_src.strip():
+        # compile() accepts str AND bytes (objects/trigger.py compiles
+        # code_src directly: code_bin = compile(code_src, ...)): a bytes
+        # code_src carries executable content too and must not bypass
+        # this scan (audit finding F1). bytearray is accepted as well.
+        if isinstance(code_src, (str, bytes, bytearray)) and code_src.strip():
             result['triggers'].append(
                 str(getattr(payload, 'trigger_name', None)
                     or getattr(payload, 'get_name', lambda: '?')()))

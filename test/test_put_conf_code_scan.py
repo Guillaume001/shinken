@@ -34,7 +34,7 @@ import bottle
 
 from shinken.http_daemon import HTTPDaemon, scan_executable_content
 from shinken.http_client import HTTPClient, HTTPException
-from shinken.serializer import serialize
+from shinken.serializer import serialize, deserialize
 from shinken.objects.trigger import Trigger
 from shinken.objects.command import Command
 
@@ -43,6 +43,20 @@ TOKEN = 'put-conf-scan-test-token-0123456789abcdef'
 
 def make_trigger(name='evil', code_src='open("/tmp/pwn", "w")'):
     return Trigger({'trigger_name': name, 'code_src': code_src})
+
+
+def make_bytes_trigger(name='evilbytes', code_src=b'open("/tmp/pwn", "w")'):
+    """Trigger whose code_src is BYTES -- the audit F1 bypass shape.
+
+    StringProp coerces on normal assignment, but pickle deserialization
+    restores __dict__ directly, so a forged payload reaches the daemon
+    with a bytes code_src (verified: it survives a serialize/
+    deserialize roundtrip). compile() accepts bytes, so this is
+    executable content the scan must detect.
+    """
+    t = Trigger({'trigger_name': name, 'code_src': ''})
+    t.__dict__['code_src'] = code_src
+    return t
 
 
 def make_command(name='check_ping', line='/usr/lib64/nagios/plugins/check_ping -H $HOSTADDRESS$'):
@@ -75,6 +89,39 @@ class TestScanExecutableContent(unittest.TestCase):
     def test_trigger_without_code_src_not_counted(self):
         findings = scan_executable_content(make_trigger(code_src=''))
         self.assertEqual([], findings['triggers'])
+
+    def test_trigger_with_bytes_code_src_detected(self):
+        # Audit F1: compile() accepts bytes, so a bytes code_src is
+        # executable content and must NOT bypass the scan.
+        findings = scan_executable_content(make_bytes_trigger())
+        self.assertEqual(['evilbytes'], findings['triggers'])
+
+    def test_trigger_with_bytearray_code_src_detected(self):
+        findings = scan_executable_content(
+            make_bytes_trigger(code_src=bytearray(b'open("/tmp/pwn", "w")')))
+        self.assertEqual(['evilbytes'], findings['triggers'])
+
+    def test_trigger_with_empty_bytes_code_src_not_counted(self):
+        findings = scan_executable_content(make_bytes_trigger(code_src=b''))
+        self.assertEqual([], findings['triggers'])
+        findings = scan_executable_content(make_bytes_trigger(code_src=b'   '))
+        self.assertEqual([], findings['triggers'])
+
+    def test_bytes_code_src_detected_after_pickle_roundtrip(self):
+        # The real attack shape: the forged payload is serialized by the
+        # attacker and deserialized by the daemon before the scan runs.
+        payload = serialize({'triggers': [make_bytes_trigger()]})
+        findings = scan_executable_content(deserialize(payload))
+        self.assertEqual(['evilbytes'], findings['triggers'])
+
+    def test_bytes_code_src_detected_in_nested_conf_package(self):
+        package = {
+            'conf': serialize({'triggers': [make_bytes_trigger()]}),
+            'override_conf': {},
+            'instance_name': 'sched1',
+        }
+        findings = scan_executable_content(package)
+        self.assertEqual(['evilbytes'], findings['triggers'])
 
     def test_command_counted_but_not_a_trigger(self):
         findings = scan_executable_content(make_command())
@@ -230,6 +277,39 @@ class TestPutConfScanIntegration(unittest.TestCase):
             payload = {'conf': serialize({'commands': [make_command()]})}
             client.put('put_conf', serialize(payload))
             self.assertIsNotNone(self.interface.new_conf)
+        finally:
+            self.stop_log_capture()
+
+    def test_put_conf_with_bytes_code_src_refused_when_flag_on(self):
+        # Audit F1 regression: a bytes code_src must be refused exactly
+        # like a str one when put_conf_refuse_code_triggers=1.
+        self.start_server(refuse_code_triggers=True)
+        try:
+            client = self.client()
+            payload = {'conf': serialize({'triggers': [make_bytes_trigger()]})}
+            with self.assertRaises(HTTPException) as ctx:
+                client.put('put_conf', serialize(payload))
+            self.assertIn('403', str(ctx.exception))
+            self.assertIsNone(self.interface.new_conf,
+                              'the callback must not run on a refused put_conf')
+        finally:
+            self.stop_log_capture()
+
+    def test_put_conf_with_bytes_code_src_logged_when_flag_off(self):
+        # Detection capability: even when accepted (legitimate dispatch
+        # must not break), a bytes code_src triggers the WARNING alert.
+        self.start_server(refuse_code_triggers=False)
+        try:
+            client = self.client()
+            payload = {'conf': serialize({'triggers': [make_bytes_trigger()]})}
+            client.put('put_conf', serialize(payload))
+            self.assertIsNotNone(self.interface.new_conf)
+            warnings = [r for r in self.log_records
+                        if r.levelname == 'WARNING'
+                        and 'executable content' in r.getMessage()]
+            self.assertTrue(warnings,
+                            'expected a WARNING log about executable content')
+            self.assertIn('evilbytes', warnings[0].getMessage())
         finally:
             self.stop_log_capture()
 
