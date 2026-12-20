@@ -66,15 +66,42 @@ if CherryPyWSGIServer is not None and SSL is not None:
         SSLAdapter = None
 
 if CherryPyWSGIServer and SSLAdapter:
-    # Create 'safe' SSL adapter by disabling SSLv2/SSLv3 connections
+    # Create 'safe' SSL adapter by disabling SSLv2/SSLv3 and TLS 1.0/1.1/1.2
+    # connections: only TLS 1.3 remains (security arbitration).
     class SafeSSLAdapter(SSLAdapter):
         def get_context(self):
             c = SSLAdapter.get_context(self)
-            c.set_options(SSL.OP_NO_SSLv2 |
-                          SSL.OP_NO_SSLv3)
+            options = (SSL.OP_NO_SSLv2 | SSL.OP_NO_SSLv3)
+            for flag in ('OP_NO_TLSv1', 'OP_NO_TLSv1_1', 'OP_NO_TLSv1_2'):
+                options |= getattr(SSL, flag, 0)
+            c.set_options(options)
             return c
 else:
     SafeSSLAdapter = None
+
+# TLS 1.3-only adapter for the cheroot builtin (python ssl) path: this is
+# the path actually used when pyOpenSSL is not installed. Enforces
+# minimum_version = maximum_version = TLSv1_3 on the server context.
+if CherryPyWSGIServer is not None and ssl is not None:
+    try:
+        from cheroot.ssl.builtin import BuiltinSSLAdapter as _BuiltinSSLAdapter
+    except ImportError:
+        _BuiltinSSLAdapter = None
+
+    if _BuiltinSSLAdapter is not None:
+        class TLS13SSLAdapter(_BuiltinSSLAdapter):
+            """cheroot builtin SSL adapter enforcing TLS 1.3 only."""
+
+            def __init__(self, certificate, private_key,
+                         certificate_chain=None, *args, **kwargs):
+                super().__init__(certificate, private_key,
+                                 certificate_chain, *args, **kwargs)
+                self.context.minimum_version = ssl.TLSVersion.TLSv1_3
+                self.context.maximum_version = ssl.TLSVersion.TLSv1_3
+    else:
+        TLS13SSLAdapter = None
+else:
+    TLS13SSLAdapter = None
 
 from wsgiref import simple_server
 
@@ -121,11 +148,18 @@ class CherryPyServer(bottle.ServerAdapter):
         ca_cert = self.options['ca_cert']
         ssl_cert = self.options['ssl_cert']
         ssl_key = self.options['ssl_key']
-        if SafeSSLAdapter and use_ssl:
-            server.ssl_adapter = SafeSSLAdapter(ssl_cert, ssl_key, ca_cert)
         if use_ssl:
-            server.ssl_certificate = ssl_cert
-            server.ssl_private_key = ssl_key
+            # TLS 1.3 only on inter-daemon HTTPS (security arbitration).
+            # Prefer the builtin python-ssl adapter (always available with
+            # cheroot), then the pyOpenSSL one, then cheroot defaults.
+            if TLS13SSLAdapter is not None:
+                server.ssl_adapter = TLS13SSLAdapter(ssl_cert, ssl_key,
+                                                     ca_cert or None)
+            elif SafeSSLAdapter is not None:
+                server.ssl_adapter = SafeSSLAdapter(ssl_cert, ssl_key, ca_cert)
+            else:
+                server.ssl_certificate = ssl_cert
+                server.ssl_private_key = ssl_key
         if CherryPyServer.run_callback is not None:
             CherryPyServer.run_callback(server)
         return server
@@ -238,16 +272,17 @@ class WSGIREFAdapter(bottle.ServerAdapter):
 
         if use_ssl:
             if not ssl:
-                logger.error("Missing python-openssl library,"
+                logger.error("Missing python ssl library,"
                              "please install it to open a https backend")
-                raise Exception("Missing python-openssl library, "
+                raise Exception("Missing python ssl library, "
                                 "please install it to open a https backend")
-            srv.socket = ssl.wrap_socket(
-                srv.socket,
-                keyfile=ssl_key,
-                certfile=ssl_cert,
-                server_side=True
-            )
+            # TLS 1.3 only (security arbitration). Also fixes the legacy
+            # ssl.wrap_socket call, removed in Python 3.12.
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(certfile=ssl_cert, keyfile=ssl_key)
+            context.minimum_version = ssl.TLSVersion.TLSv1_3
+            context.maximum_version = ssl.TLSVersion.TLSv1_3
+            srv.socket = context.wrap_socket(srv.socket, server_side=True)
         if WSGIREFAdapter.run_callback is not None:
             WSGIREFAdapter.run_callback(srv)
         return srv

@@ -10,12 +10,38 @@
 # these certificates let an admin enable it without sharing the demo
 # certificates that used to be shipped in the package.
 #
+# Key algorithm selection (security arbitration, "strong algorithms by
+# default"):
+#   GEN_CERTS_ALGO=auto (default) -> strong elliptic curve (secp384r1,
+#                   prime256v1 fallback), portable on every supported OS
+#                   (OpenSSL >= 1.1.1: AlmaLinux 8/9/10, Debian 12/13).
+#   GEN_CERTS_ALGO=ec           -> same as auto, explicit.
+#   GEN_CERTS_ALGO=rsa          -> RSA 3072.
+#   GEN_CERTS_ALGO=pqc          -> ML-DSA-65 post-quantum signature,
+#                   OPT-IN ONLY, when the local OpenSSL supports it
+#                   (OpenSSL >= 3.5). Falls back to EC when unsupported.
+#
+# PQC is deliberately NOT the "auto" default: ML-DSA certificates are not
+# recognized by older OpenSSL versions and clients (stock AlmaLinux 8 =
+# OpenSSL 1.1.1, AlmaLinux 9 = OpenSSL 3.0.x/3.2.x), so defaulting to PQC
+# on a newer host would break TLS handshakes with older peers in
+# mixed-version fleets. Opt in knowingly with GEN_CERTS_ALGO=pqc on
+# homogeneous fleets only. ML-KEM key exchange is not wired: the python
+# ssl module does not expose TLS group configuration portably.
+#
+# The script never fails an install because of algorithms: it picks the
+# strongest available algorithm, logs its choice on stderr, and falls
+# back to RSA 3072 if a key generation attempt fails.
+#
 # No-op when openssl is unavailable: the installation must not fail
 # because of certificate generation.
 
 set -u
 
 CERTS_DIR=/etc/shinken/certs
+GEN_CERTS_ALGO="${GEN_CERTS_ALGO:-auto}"
+
+log() { echo "gen-certs.sh: $*" >&2; }
 
 # Already present: keep whatever is there (admin certificates).
 if [ -f "$CERTS_DIR/server.key" ] && [ -f "$CERTS_DIR/server.cert" ] && [ -f "$CERTS_DIR/ca.pem" ]; then
@@ -23,39 +49,121 @@ if [ -f "$CERTS_DIR/server.key" ] && [ -f "$CERTS_DIR/server.cert" ] && [ -f "$C
 fi
 
 if ! command -v openssl >/dev/null 2>&1; then
-    echo "gen-certs.sh: openssl not found, skipping certificate generation" >&2
+    log "openssl not found, skipping certificate generation"
     exit 0
 fi
 
 mkdir -p "$CERTS_DIR/private"
 chmod 700 "$CERTS_DIR/private"
 
+have_curve() {
+    openssl ecparam -list_curves 2>/dev/null | grep -q "^ *$1 "
+}
+
+# Select the openssl -newkey arguments for the requested algorithm.
+select_keygen() {
+    case "$GEN_CERTS_ALGO" in
+        rsa)
+            echo "rsa:3072"
+            return
+            ;;
+        pqc)
+            # Post-quantum signature (ML-DSA, standardized in OpenSSL 3.5).
+            # Opt-in only: not recognized by older OpenSSL/clients.
+            if openssl list -signature-algorithms 2>/dev/null | grep -qi 'ML-DSA-65'; then
+                echo "ml-dsa-65"
+            else
+                log "GEN_CERTS_ALGO=pqc requested but ML-DSA-65 is not supported by $(openssl version 2>/dev/null); falling back to EC"
+                echo "ec"
+            fi
+            return
+            ;;
+        ec|auto)
+            ;;
+        *)
+            log "unknown GEN_CERTS_ALGO='$GEN_CERTS_ALGO', using auto"
+            ;;
+    esac
+    # auto/ec: strongest portable elliptic curve.
+    if have_curve secp384r1; then
+        echo "ec -pkeyopt ec_paramgen_curve:secp384r1"
+    elif have_curve prime256v1; then
+        echo "ec -pkeyopt ec_paramgen_curve:prime256v1"
+    else
+        echo "rsa:3072"
+    fi
+}
+
+KEYGEN=$(select_keygen)
+log "using key algorithm: $KEYGEN (GEN_CERTS_ALGO=$GEN_CERTS_ALGO, $(openssl version 2>/dev/null))"
+
+gen_selfsigned_ca() {
+    # $1 = openssl -newkey arguments
+    # Extensions required by strict X.509 verification (python >= 3.13
+    # enables VERIFY_X509_STRICT by default): a CA certificate MUST carry
+    # basicConstraints CA:TRUE and keyUsage keyCertSign.
+    openssl req -x509 -newkey $1 -nodes -days 3650 \
+        -subj "/CN=Shinken local CA" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" \
+        -addext "subjectKeyIdentifier=hash" \
+        -keyout "$CERTS_DIR/private/cakey.pem" \
+        -out "$CERTS_DIR/ca.pem" 2>/dev/null
+}
+
+gen_server_csr() {
+    # $1 = openssl -newkey arguments
+    openssl req -new -newkey $1 -nodes \
+        -subj "/CN=$HOSTNAME" \
+        -keyout "$CERTS_DIR/server.key" \
+        -out "$CERTS_DIR/server-req.pem" 2>/dev/null
+}
+
 # Local CA (self-signed, 10 years).
-openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
-    -subj "/CN=Shinken local CA" \
-    -keyout "$CERTS_DIR/private/cakey.pem" \
-    -out "$CERTS_DIR/ca.pem" 2>/dev/null || exit 0
+HOSTNAME=$(hostname -f 2>/dev/null || hostname 2>/dev/null || echo localhost)
+if ! gen_selfsigned_ca "$KEYGEN"; then
+    log "CA key generation with '$KEYGEN' failed, falling back to rsa:3072"
+    KEYGEN="rsa:3072"
+    gen_selfsigned_ca "$KEYGEN" || exit 0
+fi
 
 # Server key and certificate signing request.
-HOSTNAME=$(hostname -f 2>/dev/null || hostname 2>/dev/null || echo localhost)
-openssl req -newkey rsa:2048 -nodes \
-    -subj "/CN=$HOSTNAME" \
-    -keyout "$CERTS_DIR/server.key" \
-    -out "$CERTS_DIR/server-req.pem" 2>/dev/null || exit 0
+if ! gen_server_csr "$KEYGEN"; then
+    log "server key generation with '$KEYGEN' failed, falling back to rsa:3072"
+    KEYGEN="rsa:3072"
+    gen_server_csr "$KEYGEN" || exit 0
+fi
 
 # Sign the server certificate with the local CA.
+# Extensions via -extfile (portable: `openssl x509 -addext` does not exist
+# on OpenSSL 1.1.1 / AlmaLinux 8). The subjectAltName covers the common
+# inter-daemon targets (localhost, this host, loopback IP) so that client
+# hostname verification succeeds; admins with other names must issue their
+# own certificates with matching SANs.
+EXTFILE="$CERTS_DIR/.server-extensions.cnf"
+cat > "$EXTFILE" <<EOF
+[server_ext]
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid,issuer
+subjectAltName=DNS:localhost,DNS:$HOSTNAME,IP:127.0.0.1
+EOF
 openssl x509 -req -days 3650 \
     -in "$CERTS_DIR/server-req.pem" \
     -CA "$CERTS_DIR/ca.pem" \
     -CAkey "$CERTS_DIR/private/cakey.pem" \
     -CAcreateserial \
+    -extfile "$EXTFILE" -extensions server_ext \
     -out "$CERTS_DIR/server.cert" 2>/dev/null || exit 0
 
-rm -f "$CERTS_DIR/server-req.pem"
+rm -f "$CERTS_DIR/server-req.pem" "$EXTFILE"
 
 # Private keys are readable by their owner only; the daemons run as nagios.
 chmod 600 "$CERTS_DIR/server.key" "$CERTS_DIR/private/cakey.pem"
 chmod 644 "$CERTS_DIR/ca.pem" "$CERTS_DIR/server.cert"
 chown -R nagios:nagios "$CERTS_DIR" 2>/dev/null || true
 
+log "certificates generated in $CERTS_DIR (algorithm: $KEYGEN)"
 exit 0
