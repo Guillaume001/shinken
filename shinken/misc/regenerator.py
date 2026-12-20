@@ -496,7 +496,9 @@ class Regenerator(object):
 
     def manage_program_status_brok(self, b):
         data = b.data
-        c_id = data['instance_id']
+        # 'instance_id' is tagged on the brok itself (b.instance_id) by the
+        # scheduler/broker; it is not guaranteed to be inside data.
+        c_id = data.get('instance_id', getattr(b, 'instance_id', 0))
         logger.debug("[Regen] Creating config: %s" % c_id)
 
         # We get a real Conf object ,adn put our data
@@ -547,7 +549,8 @@ class Regenerator(object):
     def manage_initial_host_status_brok(self, b):
         data = b.data
         hname = data['host_name']
-        inst_id = data['instance_id']
+        # instance_id is tagged on the brok (b.instance_id), not guaranteed in data
+        inst_id = data.get('instance_id', getattr(b, 'instance_id', 0))
 
         # Try to get the inp progress Hosts
         try:
@@ -573,7 +576,8 @@ class Regenerator(object):
     def manage_initial_hostgroup_status_brok(self, b):
         data = b.data
         hgname = data['hostgroup_name']
-        inst_id = data['instance_id']
+        # instance_id is tagged on the brok (b.instance_id), not guaranteed in data
+        inst_id = data.get('instance_id', getattr(b, 'instance_id', 0))
 
         # Try to get the inp progress Hostgroups
         try:
@@ -599,7 +603,8 @@ class Regenerator(object):
         data = b.data
         hname = data['host_name']
         sdesc = data['service_description']
-        inst_id = data['instance_id']
+        # instance_id is tagged on the brok (b.instance_id), not guaranteed in data
+        inst_id = data.get('instance_id', getattr(b, 'instance_id', 0))
 
         # Try to get the inp progress Hosts
         try:
@@ -625,7 +630,8 @@ class Regenerator(object):
     def manage_initial_servicegroup_status_brok(self, b):
         data = b.data
         sgname = data['servicegroup_name']
-        inst_id = data['instance_id']
+        # instance_id is tagged on the brok (b.instance_id), not guaranteed in data
+        inst_id = data.get('instance_id', getattr(b, 'instance_id', 0))
 
         # Try to get the inp progress Hostgroups
         try:
@@ -819,7 +825,8 @@ class Regenerator(object):
     # This brok is here when the WHOLE initial phase is done.
     # So we got all data, we can link all together :)
     def manage_initial_broks_done_brok(self, b):
-        inst_id = b.data['instance_id']
+        # instance_id is tagged on the brok (b.instance_id), not guaranteed in data
+        inst_id = b.data.get('instance_id', getattr(b, 'instance_id', 0))
         self.all_done_linking(inst_id)
 
 
@@ -832,7 +839,8 @@ class Regenerator(object):
 # ask him some initial data :)
     def manage_update_program_status_brok(self, b):
         data = b.data
-        c_id = data['instance_id']
+        # instance_id is tagged on the brok (b.instance_id), not guaranteed in data
+        c_id = data.get('instance_id', getattr(b, 'instance_id', 0))
 
         # If we got an update about an unknown instance, cry and ask for a full
         # version!
