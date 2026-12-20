@@ -185,6 +185,12 @@ class DummyInterface(object):
         self.stuff = stuff
     push_stuff.method = 'PUT'
 
+    def echo_header(self):
+        # Returns the X-Shinken-Token header as received by the server:
+        # end-to-end proof that the client actually sends it.
+        return bottle.request.get_header(sharedsecret.HEADER_NAME) or ''
+    echo_header.need_lock = False
+
 
 def free_port():
     s = socket.socket()
@@ -274,6 +280,18 @@ class TestHTTPAuthIntegration(unittest.TestCase):
         client = self.client(token='')
         self.assertEqual(b'1234.5678', client.get('get_running_id'))
 
+    def test_token_header_actually_sent_by_requests_client(self):
+        """Non-regression (lot 3): the new requests-based client must
+        really send the X-Shinken-Token header over the wire."""
+        self.start_server(auth_token=TOKEN)
+        client = self.client(TOKEN)
+        echoed = client.get('echo_header')
+        self.assertEqual(TOKEN.encode(), echoed)
+        # And a client without token must get a 401 on this endpoint.
+        client = self.client(token='')
+        with self.assertRaises(HTTPException):
+            client.get('echo_header')
+
     def test_fail_closed_server_without_token(self):
         # Decision (a): server without token -> 401 on everything but the
         # exempt endpoints, even for a client presenting a token.
@@ -336,33 +354,15 @@ class TestHTTPAuthIntegration(unittest.TestCase):
 
 
 class TestHTTPClientTokenHeader(unittest.TestCase):
-    """The client must send the X-Shinken-Token header when configured."""
+    """The requests-based client must carry the X-Shinken-Token header."""
 
-    def _captured_headers(self, **client_kwargs):
-        """Build an HTTPClient with a mocked pycurl.Curl and return the
-        HTTPHEADER option values it received."""
-        import pycurl
-        captured = []
-
-        with patch('shinken.http_client.pycurl.Curl') as curl_cls:
-            con = curl_cls.return_value
-
-            def record_setopt(opt, value):
-                if opt == pycurl.HTTPHEADER:
-                    captured.append(list(value))
-
-            con.setopt.side_effect = record_setopt
-            HTTPClient(address='127.0.0.1', port=1, **client_kwargs)
-        self.assertTrue(captured, 'no HTTPHEADER option was set')
-        # get/post/put connections each get the header list
-        return captured[0]
-
-    def test_header_added_when_token_present(self):
+    def test_header_present_when_token_given(self):
         saved = sharedsecret.get_default_token()
         try:
             sharedsecret.set_default_token('')
-            headers = self._captured_headers(token=TOKEN)
-            self.assertIn('%s: %s' % (sharedsecret.HEADER_NAME, TOKEN), headers)
+            client = HTTPClient(address='127.0.0.1', port=1, token=TOKEN)
+            self.assertEqual(
+                TOKEN, client.session.headers.get(sharedsecret.HEADER_NAME))
         finally:
             sharedsecret.set_default_token(saved)
 
@@ -370,8 +370,9 @@ class TestHTTPClientTokenHeader(unittest.TestCase):
         saved = sharedsecret.get_default_token()
         try:
             sharedsecret.set_default_token('')
-            headers = self._captured_headers(token='')
-            self.assertFalse(any(sharedsecret.HEADER_NAME in h for h in headers))
+            client = HTTPClient(address='127.0.0.1', port=1, token='')
+            self.assertIsNone(
+                client.session.headers.get(sharedsecret.HEADER_NAME))
         finally:
             sharedsecret.set_default_token(saved)
 
@@ -379,10 +380,32 @@ class TestHTTPClientTokenHeader(unittest.TestCase):
         saved = sharedsecret.get_default_token()
         try:
             sharedsecret.set_default_token('global-token')
-            headers = self._captured_headers()  # token=None -> global default
-            self.assertIn('%s: global-token' % sharedsecret.HEADER_NAME, headers)
+            # token=None -> process-wide default
+            client = HTTPClient(address='127.0.0.1', port=1)
+            self.assertEqual(
+                'global-token',
+                client.session.headers.get(sharedsecret.HEADER_NAME))
         finally:
             sharedsecret.set_default_token(saved)
+
+    def test_user_agent_mentions_requests(self):
+        client = HTTPClient(address='127.0.0.1', port=1, token='')
+        self.assertIn('requests:', client.session.headers.get('User-Agent'))
+
+    def test_ssl_verify_disabled_unless_strong_ssl(self):
+        # Documented default: no certificate verification unless strong_ssl
+        # (previous pycurl VERIFYPEER=0/VERIFYHOST=0 behavior).
+        client = HTTPClient(address='127.0.0.1', port=1, token='')
+        self.assertFalse(client.session.verify)
+        strong = HTTPClient(address='127.0.0.1', port=1, token='',
+                            strong_ssl=True)
+        self.assertTrue(strong.session.verify)
+
+    def test_timeouts_tuple(self):
+        client = HTTPClient(address='127.0.0.1', port=1, token='',
+                            timeout=3, data_timeout=120)
+        self.assertEqual((3, 3), client._timeout('short'))
+        self.assertEqual((3, 120), client._timeout('long'))
 
 
 class TestPickleSafeConditioned(unittest.TestCase):

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
 # -*- coding: utf-8 -*-
-
-# Copyright (C) 2009-2014:
+#
+# Copyright (C) 2009-2026:
 #     Gabes Jean, naparuba@gmail.com
 #     Gerhard Lausser, Gerhard.Lausser@consol.de
 #     Gregory Starck, g.starck@gmail.com
@@ -24,32 +24,44 @@
 # along with Shinken.  If not, see <http://www.gnu.org/licenses/>.
 
 
+"""HTTP client for inter-daemon communication, built on requests.
 
-import zlib
-import base64
-import json
-import sys
-import io
+History: this module used pycurl (libcurl C bindings). It was rewritten on
+requests (pure Python, urllib3) per user arbitration, to drop the libcurl C
+dependency and its CVE surface while preserving the exact caller contract:
+
+- get()/put() return the raw response body as bytes;
+- any connection error or non-200 status raises HTTPException (the previous
+  pycurl FAILONERROR + explicit status check behavior);
+- one reused requests.Session per client preserves keep-alive for the big
+  brok transfers (equivalent of the previously reused Curl handles);
+- SSL verification is DISABLED unless strong_ssl is set, like the previous
+  VERIFYPEER=0/VERIFYHOST=0 defaults, so deployments with self-signed
+  certificates keep working. When strong_ssl is set, certificates are
+  verified against the system CA bundle (no per-client CA file was ever
+  wired in the pycurl version either);
+- redirects are followed for all methods (allow_redirects=True), like
+  pycurl FOLLOWLOCATION=1.
+
+Removed dead code: post() (it referenced an unimported serialize() and was
+never called), set_proxy() (never called), FileReader (pycurl upload
+callback) and the Expect: 100-continue header (not needed with requests).
+"""
+
 from urllib.parse import urlencode
 
-# Pycurl part
-import pycurl
-pycurl.global_init(pycurl.GLOBAL_ALL)
-PYCURL_VERSION = pycurl.version_info()[1]
+import requests
+import urllib3
 
 from shinken.bin import VERSION
 from shinken.log import logger
 from shinken.misc import sharedsecret
 
+REQUESTS_VERSION = requests.__version__
+
+
 class HTTPException(Exception):
     pass
-
-
-class FileReader(object):
-    def __init__(self, fp):
-        self.fp = fp
-    def read_callback(self, size):
-        return self.fp.read(size)
 
 
 class HTTPClient(object):
@@ -76,187 +88,75 @@ class HTTPClient(object):
         else:
             self.uri = uri
 
-        self.get_con  = self.__create_con(proxy, strong_ssl)
-        self.post_con = self.__create_con(proxy, strong_ssl)
-        self.put_con  = self.__create_con(proxy, strong_ssl)
-
-
-    def __create_con(self, proxy, strong_ssl):
-        con = pycurl.Curl()
-        con.setopt(con.VERBOSE, 0)
-        # Remove the Expect: 100-Continue default behavior of pycurl, because swsgiref do not
-        # manage it
-        headers = ['Expect:', 'Keep-Alive: 300', 'Connection: Keep-Alive']
+        # One reused Session per client: urllib3 pools connections per
+        # host, which preserves the keep-alive behavior of the previous
+        # reused Curl handles for the big brok transfers.
+        self.session = requests.Session()
+        headers = {
+            'User-Agent': 'shinken:%s requests:%s' % (VERSION, REQUESTS_VERSION),
+            'Keep-Alive': '300',
+            'Connection': 'Keep-Alive',
+        }
         # Inter-daemon authentication header (empty token = no header).
         if self.token:
-            headers.append('%s: %s' % (sharedsecret.HEADER_NAME, self.token))
-        user_agent = 'shinken:%s pycurl:%s' % (VERSION, PYCURL_VERSION)
-        # Manages bug described in https://github.com/pycurl/pycurl/issues/124
-        try:
-            con.setopt(pycurl.HTTPHEADER, headers)
-            con.setopt(pycurl.USERAGENT, user_agent)
-        except TypeError:
-            headers = [h.encode("utf-8") for h in headers]
-            user_agent = user_agent.encode("utf-8")
-            con.setopt(pycurl.HTTPHEADER, headers)
-            con.setopt(pycurl.USERAGENT, user_agent)
-        con.setopt(pycurl.FOLLOWLOCATION, 1)
-        con.setopt(pycurl.FAILONERROR, True)
-        con.setopt(pycurl.CONNECTTIMEOUT, self.timeout)
-        con.setopt(pycurl.HTTP_VERSION, pycurl.CURL_HTTP_VERSION_1_1)
+            headers[sharedsecret.HEADER_NAME] = self.token
+        self.session.headers.update(headers)
 
-        if proxy:
-            # Manages bug described in https://github.com/pycurl/pycurl/issues/124
-            try:
-                con.setopt(pycurl.PROXY, proxy)
-            except TypeError:
-                proxy = proxy.encode("utf-8")
-                con.setopt(pycurl.PROXY, proxy)
-
-        # Also set the SSL options to do not look at the certificates too much
-        # unless the admin asked for it
+        # SSL: like the previous pycurl defaults (VERIFYPEER=0/VERIFYHOST=0),
+        # certificates are NOT verified unless strong_ssl is set, so that
+        # deployments with self-signed certificates keep working. When
+        # strong_ssl is set, verification uses the system CA bundle (no
+        # per-client CA file was wired in the pycurl version either).
         if strong_ssl:
-            con.setopt(pycurl.SSL_VERIFYPEER, 1)
-            con.setopt(pycurl.SSL_VERIFYHOST, 2)
+            self.session.verify = True
         else:
-            con.setopt(pycurl.SSL_VERIFYPEER, 0)
-            con.setopt(pycurl.SSL_VERIFYHOST, 0)
+            self.session.verify = False
+            # Silence the urllib3 warning for unverified HTTPS requests:
+            # skipping verification is the documented, intentional default
+            # here (same as the previous pycurl behavior).
+            urllib3.disable_warnings(
+                urllib3.exceptions.InsecureRequestWarning)
 
-        return con
-
-
-    def set_proxy(self, proxy):
         if proxy:
-            logger.debug('PROXY SETTING PROXY %s', proxy)
-            self.get_con.setopt(pycurl.PROXY, proxy)
-            self.post_con.setopt(pycurl.PROXY, proxy)
-            self.put_con.setopt(pycurl.PROXY, proxy)
+            self.session.proxies = {'http': proxy, 'https': proxy}
 
+    def _timeout(self, wait):
+        # pycurl used CONNECTTIMEOUT=self.timeout always, and TIMEOUT=
+        # timeout (short wait) or data_timeout (long wait). requests takes
+        # a (connect, read) tuple: same values.
+        read_timeout = self.timeout if wait == 'short' else self.data_timeout
+        return (self.timeout, read_timeout)
+
+    def _check_response(self, response):
+        """Preserve the pycurl contract: any non-200 status raises
+        HTTPException (FAILONERROR + explicit status check)."""
+        if response.status_code != 200:
+            logger.error("There was a critical error : %s",
+                         response.content.decode('utf-8', 'replace'))
+            raise HTTPException('Connection error to %s : %s'
+                                % (self.uri, response.status_code))
 
     # Try to get an URI path
     def get(self, path, args={}, wait='short'):
-        c = self.get_con
-        c.setopt(c.POST, 0)
-        c.setopt(pycurl.HTTPGET, 1)
-
-        # For the TIMEOUT, it will depends if we are waiting for a long query or not
-        # long:data_timeout, like for huge broks receptions
-        # short:timeout, like for just "ok" connection
-        if wait == 'short':
-            c.setopt(c.TIMEOUT, self.timeout)
-        else:
-            c.setopt(c.TIMEOUT, self.data_timeout)
-
-        c.setopt(c.URL, self.uri + path + '?' + urlencode(args))
-        # Ok now manage the response
-        response = io.BytesIO()
-        c.setopt(pycurl.WRITEFUNCTION, response.write)
-        c.setopt(c.VERBOSE, 0)
+        url = self.uri + path + '?' + urlencode(args)
         try:
-            c.perform()
-        except pycurl.error as error:
-            errno, errstr = error.args
-            raise HTTPException('Connection error to %s : %s' % (self.uri, errstr))
-        r = c.getinfo(pycurl.HTTP_CODE)
-        # Do NOT close the connection, we want a keep alive
-        # c.close()
-        if r != 200:
-            err = response.getvalue().decode("utf-8")
-            logger.error("There was a critical error : %s", err)
-            raise HTTPException('Connection error to %s : %s' % (self.uri, r))
-        # Manage special return of pycurl
-        #ret = json.loads(.decode("utf-8").replace('\\/', '/'))
-        # print("GOT RAW RESULT", ret, type(ret))
-        return response.getvalue()
+            response = self.session.get(
+                url, timeout=self._timeout(wait), allow_redirects=True)
+        except requests.exceptions.RequestException as exp:
+            raise HTTPException('Connection error to %s : %s'
+                                % (self.uri, exp))
+        self._check_response(response)
+        return response.content
 
-
-    # Try to get an URI path
-    def post(self, path, args, wait='short'):
-        size = 0
-        for (k, v) in list(args.items()):
-            args[k] = serialize(v)
-            size += len(args[k])
-        # Ok go for it!
-
-        c = self.post_con
-        c.setopt(pycurl.HTTPGET, 0)
-        c.setopt(c.POST, 1)
-
-        # For the TIMEOUT, it will depends if we are waiting for a long query or not
-        # long:data_timeout, like for huge broks receptions
-        # short:timeout, like for just "ok" connection
-        if wait == 'short':
-            c.setopt(c.TIMEOUT, self.timeout)
-        else:
-            c.setopt(c.TIMEOUT, self.data_timeout)
-        # if proxy:
-        #    c.setopt(c.PROXY, proxy)
-        # Pycurl want a list of tuple as args
-        c.setopt(c.HTTPPOST, list(args.items()))
-        c.setopt(c.URL, self.uri + path)
-        # Ok now manage the response
-        response = io.BytesIO()
-        c.setopt(pycurl.WRITEFUNCTION, response.write)
-        c.setopt(c.VERBOSE, 0)
-        try:
-            c.perform()
-        except pycurl.error as error:
-            errno, errstr = error.args
-            raise HTTPException('Connection error to %s : %s' % (self.uri, errstr))
-
-        r = c.getinfo(pycurl.HTTP_CODE)
-        # Do NOT close the connection, we want a keep alive
-        # c.close()
-        if r != 200:
-            err = response.getvalue().decode("utf-8")
-            logger.error("There was a critical error : %s", err)
-            raise HTTPException('Connection error to %s : %s' % (self.uri, r))
-        # Manage special return of pycurl
-        # ret  = json.loads(response.getvalue().replace('\\/', '/'))
-        return response.getvalue()
-
-        # Should return us pong string
-        return ret
-
-
-    # Try to get an URI path
+    # Try to put an URI path
     def put(self, path, content, wait='short'):
-
-        c = self.put_con
-        filesize = len(content)
-        payload = io.BytesIO(content)
-
-        c.setopt(pycurl.INFILESIZE, filesize)
-        c.setopt(pycurl.PUT, 1)
-        c.setopt(pycurl.READFUNCTION, FileReader(payload).read_callback)
-
-        # For the TIMEOUT, it will depends if we are waiting for a long query or not
-        # long:data_timeout, like for huge broks receptions
-        # short:timeout, like for just "ok" connection
-        if wait == 'short':
-            c.setopt(c.TIMEOUT, self.timeout)
-        else:
-            c.setopt(c.TIMEOUT, self.data_timeout)
-        # if proxy:
-        #    c.setopt(c.PROXY, proxy)
-        # Pycurl want a list of tuple as args
-        c.setopt(c.URL, self.uri + path)
-        c.setopt(c.VERBOSE, 0)
-        # Ok now manage the response
-        response = io.BytesIO()
-        c.setopt(pycurl.WRITEFUNCTION, response.write)
-        # c.setopt(c.VERBOSE, 1)
+        url = self.uri + path
         try:
-            c.perform()
-        except pycurl.error as error:
-            errno, errstr = error.args
-            raise HTTPException('Connection error to %s : %s' % (self.uri, errstr))
-
-        r = c.getinfo(pycurl.HTTP_CODE)
-        # Do NOT close the connection, we want a keep alive
-        # c.close()
-        if r != 200:
-            err = response.getvalue().decode("utf-8")
-            logger.error("There was a critical error : %s", err)
-            raise HTTPException('Connection error to %s : %s' % (self.uri, r))
-        return response.getvalue()
+            response = self.session.put(
+                url, data=content, timeout=self._timeout(wait),
+                allow_redirects=True)
+        except requests.exceptions.RequestException as exp:
+            raise HTTPException('Connection error to %s : %s'
+                                % (self.uri, exp))
+        self._check_response(response)
+        return response.content

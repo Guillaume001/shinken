@@ -45,7 +45,7 @@ classifiers = [
 # Exact versions + hashes are pinned in uv.lock.
 dependencies = [
     "cheroot>=10",
-    "pycurl>=7.45",
+    "requests>=2.31",
     "bottle>=0.13",
     # jaraco-text is capped for two reasons:
     # - >=4.2 adds an unconditional typer-slim dependency, pulling the
@@ -68,7 +68,6 @@ setproctitle = ["setproctitle>=1.3"]
 [dependency-groups]
 dev = [
     "mock>=5",
-    "requests>=2.31",
     "setuptools>=77",
 ]
 

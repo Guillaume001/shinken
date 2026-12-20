@@ -237,50 +237,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pycurl"
-version = "7.49.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/53/41/6314ccca5560f04b928ef865014f54fd8fe57b14bf2cad94e368076e2754/pycurl-7.49.1.tar.gz", hash = "sha256:585a18be40347ac9129efa41dec37e7250fb3f204d88be91cee77284e327a899", size = 315658, upload-time = "2026-12-11T19:13:33.978Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/5e/17/03b1f059bdb86867a7d86899c8d388b377935d54de0676f6a0338ed1775d/pycurl-7.49.1-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:f14643edbaade1c398bb7ff3ac33ec9f1f27a6351ec145a916ad4634e9809fbc", size = 4872355, upload-time = "2026-12-11T19:12:03.928Z" },
-    { url = "https://files.pythonhosted.org/packages/9b/4b/b5ea5bb03346a73b3955c0906b1bb36099c739f7861408eabc621f9b3ded/pycurl-7.49.1-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:a7ec819c513802a68795630cadc0a612d6fbcf31f54b97ceef5cb939850b86c1", size = 4858347, upload-time = "2026-12-11T19:12:05.795Z" },
-    { url = "https://files.pythonhosted.org/packages/66/21/6c694c4991865fc93e4579fe51bf0ab5593bec9c2b4e7365093cdab56f01/pycurl-7.49.1-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:0ee8a44eee8520cec43a4cfafb16c695ed66bd59eeff16ef54d4b05325170aa0", size = 6632359, upload-time = "2026-12-11T19:12:07.924Z" },
-    { url = "https://files.pythonhosted.org/packages/aa/ac/d2f730af400b63ed6a3cb7aa43e90767e48d8432bd09c6b2739a6e03391d/pycurl-7.49.1-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:ed56cb7089bf00729543d160e8195ec246f35d36ae9b740a2181e02df03c5607", size = 6343022, upload-time = "2026-12-11T19:12:09.997Z" },
-    { url = "https://files.pythonhosted.org/packages/8f/86/b7ca7223453902fcd67a42ae38552268c8a452f12840f9c15fa243451df6/pycurl-7.49.1-cp312-cp312-win_amd64.whl", hash = "sha256:d46f838e0b5d227765286dc732d14c7d3a8aa00a6f1e8fb2017ff47d5d73a070", size = 17199450, upload-time = "2026-12-11T19:12:12.945Z" },
-    { url = "https://files.pythonhosted.org/packages/a7/a2/892b099fe1724138310e1f6486893f996f1f190914df6a35d3d3f499743c/pycurl-7.49.1-cp312-cp312-win_arm64.whl", hash = "sha256:3eb5ec6fd846c68e62cb29efa2fe78fdad81b3aa91af1da784320e0a0a522995", size = 17571882, upload-time = "2026-12-11T19:12:16.16Z" },
-    { url = "https://files.pythonhosted.org/packages/ff/32/114a059ebb6d1d8cff5a89c0efe69e1f14d453e413a03db5d60cf540bf2d/pycurl-7.49.1-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:816ff14ff054741afaf83d3c83bfc49d50c09f723a237a3a2db0031b2c1a13ef", size = 4872513, upload-time = "2026-12-11T19:12:19.016Z" },
-    { url = "https://files.pythonhosted.org/packages/05/93/f6611ba72e02b89fd4188bba2b33e6a2f8516bbd71b436225795d537b902/pycurl-7.49.1-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:ba149deb9ab7b2b44711aa7e0d8fe72a08f89b8cef0b238ef6bd20019946a67a", size = 4858502, upload-time = "2026-12-11T19:12:20.928Z" },
-    { url = "https://files.pythonhosted.org/packages/76/fc/69ceb8f52136a6869b9a0dca843998ae6c981a5e5dcdb0eb25ba0710bb4e/pycurl-7.49.1-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:799c209f08ca44341d4f89afbbe80108d5a1f21efa34cd06396d40046c630281", size = 6644019, upload-time = "2026-12-11T19:12:23.422Z" },
-    { url = "https://files.pythonhosted.org/packages/87/75/5e66f8fbdd1fd21869d2af2786668f58a30bccac8699507081c4f85888e2/pycurl-7.49.1-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:955a390338c1df1783ba7b0afc4b4021ac5ae6ca7722abb9ff640ef025a8c7f7", size = 6351400, upload-time = "2026-12-11T19:12:25.552Z" },
-    { url = "https://files.pythonhosted.org/packages/49/45/3fc33a5f20a42bf2e85d0a845254d7c9d5b7d9d90f4437ded13b98d6677c/pycurl-7.49.1-cp313-cp313-win_amd64.whl", hash = "sha256:f4643ee4faa69c776425d3832933a83b7cace07c9756b74a2afce2da4437eb52", size = 17200006, upload-time = "2026-12-11T19:12:28.266Z" },
-    { url = "https://files.pythonhosted.org/packages/cb/94/18262ff47a29af99491f1ecd1ca8551de5b50e28db9c8e7299945300a52d/pycurl-7.49.1-cp313-cp313-win_arm64.whl", hash = "sha256:375c5e31d52c8931c1a29ae57c48fbf96443fb49cbb46b45d7cb16b5ef0c3528", size = 17571956, upload-time = "2026-12-11T19:12:31.52Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/e7/ec37aa471c0ed4f503b1da4fc80c3291e925fa94cb3946e5bf7a048aa7f6/pycurl-7.49.1-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:6b580e8de144635801e68abda6ac533f8a99d33218f7f57555e0f59adf247314", size = 4871968, upload-time = "2026-12-11T19:12:34.36Z" },
-    { url = "https://files.pythonhosted.org/packages/7f/d0/15ab0444779bdf00ed1ded26a017c5ec8118b89092dffcee2fdfbeffa117/pycurl-7.49.1-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:778b35d0d054b04ae3bfdacc450e9928dac65afc7bf732ea9d71319ea1fe7e8b", size = 4858173, upload-time = "2026-12-11T19:12:36.888Z" },
-    { url = "https://files.pythonhosted.org/packages/27/b8/354e4e05b7d116632f29a9974987f080189f12f0cc740ca9034fae53f5c4/pycurl-7.49.1-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:f17fee0fc64165850a1ab9590f9b5b5ee0b8da25028c62d194dd92b41ed380dd", size = 6643155, upload-time = "2026-12-11T19:12:38.996Z" },
-    { url = "https://files.pythonhosted.org/packages/bf/ef/20e6573febcfa3b1367889d63b4e5372fe53b10dffdb1d6a854530ecbc2e/pycurl-7.49.1-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:fe3f369163718c226ba42fb4c494bf2ab0bb55dc6060d8b17f29ce94a6b85d1c", size = 6349384, upload-time = "2026-12-11T19:12:41.179Z" },
-    { url = "https://files.pythonhosted.org/packages/e2/28/18618c0cde022846a8a51dbc2bff8eaea8602b20b53c178c80d19667c8a7/pycurl-7.49.1-cp314-cp314-win_amd64.whl", hash = "sha256:ca4f5d6322c935d0c74b9c2c2583c1be4f6a05a6315223167ed4e274a2209c22", size = 17958474, upload-time = "2026-12-11T19:12:44.125Z" },
-    { url = "https://files.pythonhosted.org/packages/5e/29/8fae2983ff13a71f1bff650e2d7b557108212cbd7d13219eb1c47446f7ba/pycurl-7.49.1-cp314-cp314-win_arm64.whl", hash = "sha256:31997a8319aa31bbe297c463e833bba1b8a23cf40086cb5f59f357d71ec00720", size = 18336603, upload-time = "2026-12-11T19:12:47.435Z" },
-    { url = "https://files.pythonhosted.org/packages/04/70/263d9252c646e81de00a215354b479fdf345092dfde0f3ba9e97b5a55772/pycurl-7.49.1-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:9fb807142caac53f127ee409832e0883777b0f70f626e67b13e181876f5d6677", size = 4876486, upload-time = "2026-12-11T19:12:50.175Z" },
-    { url = "https://files.pythonhosted.org/packages/b2/c3/ff05c26597f90593b128a9c9a5073a7adfffb9e6f5d1632eddf8047f88c4/pycurl-7.49.1-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:4b9e28fca4f14ac322eea1706fc69387a53c60b7ec60b934d837905320f0497f", size = 4861731, upload-time = "2026-12-11T19:12:52.065Z" },
-    { url = "https://files.pythonhosted.org/packages/60/d8/06cbed274671fa7afec9a227107bb4350dce1484bfd3e1fd98f4171400ad/pycurl-7.49.1-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:cac71a83865d3075b83dd25784863205f86097ba2d20c1487ec67cf5f5960b0b", size = 6743901, upload-time = "2026-12-11T19:12:54.184Z" },
-    { url = "https://files.pythonhosted.org/packages/db/12/6de492a54df556e82f382691adf500be3cf4a9fdbceb0b75ef32690e506c/pycurl-7.49.1-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:1d5536cd135fdd975452dc81a4e70c843783c0550085420a1acd6978013c6718", size = 6440847, upload-time = "2026-12-11T19:12:56.072Z" },
-    { url = "https://files.pythonhosted.org/packages/91/1e/ffb0f274f142d16cf05d9debbf721336c3e56237730cb0f17d164a5bc386/pycurl-7.49.1-cp314-cp314t-win_amd64.whl", hash = "sha256:132c24766ca8257afa697cb2b7050138c31135fa7b9d39e22bf1312319d9e4ae", size = 17961727, upload-time = "2026-12-11T19:12:58.693Z" },
-    { url = "https://files.pythonhosted.org/packages/e9/57/552f89dc8684b58cc3a41b7d4dfa2b3ed706dafddfa944455ab4cb18e391/pycurl-7.49.1-cp314-cp314t-win_arm64.whl", hash = "sha256:2a73b0c3df115d2e383120f8027d2b756720c7a1274d54dde3957437b94a4433", size = 18338171, upload-time = "2026-12-11T19:13:02.082Z" },
-    { url = "https://files.pythonhosted.org/packages/67/26/39ada2414b67e6823a7c707257a901cd53421bfb0aad71cde1b129c622a5/pycurl-7.49.1-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:657880585ca387a3e92c4467c789f1fe8e627774e187a92b91b293e82b14db8e", size = 4872025, upload-time = "2026-12-11T19:13:04.92Z" },
-    { url = "https://files.pythonhosted.org/packages/c1/24/ba4e6d4d6f230aef3588ab39faaba15bba580b3a0836c5f576597f1bc5c1/pycurl-7.49.1-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:b603bcbc6c9e4ac17d868fa3bae541fc1b911ac0862262186f618e1e4dfaa750", size = 4858239, upload-time = "2026-12-11T19:13:07.114Z" },
-    { url = "https://files.pythonhosted.org/packages/e8/0c/7e5f401edb6383174e9d0c35ce4d286684a84a3b71949aee65a5d91a169e/pycurl-7.49.1-cp315-cp315-manylinux_2_28_aarch64.whl", hash = "sha256:7a1a73dca13154e253a25415d9eea14c79bf2a7f606bf553356681e2ebfb15e0", size = 6645853, upload-time = "2026-12-11T19:13:09.079Z" },
-    { url = "https://files.pythonhosted.org/packages/5c/b5/5e5059948d7817ff8d184f1b74d60cdcf9f930bb7868c36383d473b007c3/pycurl-7.49.1-cp315-cp315-manylinux_2_28_x86_64.whl", hash = "sha256:57c82b8869faaa69da1d1d2b3ea1ccdc2650240e14364295cb0badf86be15fbf", size = 6353346, upload-time = "2026-12-11T19:13:11.152Z" },
-    { url = "https://files.pythonhosted.org/packages/47/c8/38a4de15bef8e45bff129363aa72e546018575fb3c39d2a022b888b0e92d/pycurl-7.49.1-cp315-cp315-win_amd64.whl", hash = "sha256:3f43525b2473eb637c2f81cef87bfcf39730227c0ab8e83cabd9513d26cfaa87", size = 17958568, upload-time = "2026-12-11T19:13:13.714Z" },
-    { url = "https://files.pythonhosted.org/packages/26/ee/9ddfce244a2cb761bdbc266dc64eae911b98590f14e64777b596177751f4/pycurl-7.49.1-cp315-cp315-win_arm64.whl", hash = "sha256:5d03e8eb9850afa079ce1a2919f44c2fcd8c836ea74fce76abdf9ee01d860981", size = 18336654, upload-time = "2026-12-11T19:13:17.262Z" },
-    { url = "https://files.pythonhosted.org/packages/b0/30/3431e1da38c3ce1e36597cea17a8de86df2c88f6f3c3d7247f57adb83b70/pycurl-7.49.1-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:00b41b505c7f90b3a47bd1e20d03064a874fad182ed8d7b500ad5d3469fea731", size = 4876145, upload-time = "2026-12-11T19:13:19.766Z" },
-    { url = "https://files.pythonhosted.org/packages/e9/f0/919cd4d735f8ca274173ff2c4411d1d2f191a597fedb2b99b518db7764ed/pycurl-7.49.1-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:c4dc82e37ca7d9969956d0a25967f638baf68d59b57fe9fc6ace8cc61e3b27e2", size = 4861476, upload-time = "2026-12-11T19:13:21.745Z" },
-    { url = "https://files.pythonhosted.org/packages/1d/fe/7014ef2dcbe427f0b21c485f059eb9f3fc5aaec779ad8ffbd27fbc6b0862/pycurl-7.49.1-cp315-cp315t-manylinux_2_28_aarch64.whl", hash = "sha256:0b525e6bb6b6dd7d38846b8758491885c6c3a98772ec4e349a515685a3b487fe", size = 6743092, upload-time = "2026-12-11T19:13:23.81Z" },
-    { url = "https://files.pythonhosted.org/packages/00/fc/8091dc253e7f62dbbd78be6a5b4bb11b9e3a1e6abed12f3a6706cd96bda0/pycurl-7.49.1-cp315-cp315t-manylinux_2_28_x86_64.whl", hash = "sha256:d1fb173bdbdde7a789111ef70df4dbbd77630ba3c19ade34ad8b8f925dc8181d", size = 6440682, upload-time = "2026-12-11T19:13:25.607Z" },
-    { url = "https://files.pythonhosted.org/packages/e7/00/47262fa3e4b0f4f57b0e869d472c234643c0f906d778033a829e61300db6/pycurl-7.49.1-cp315-cp315t-win_amd64.whl", hash = "sha256:bf73a4689bd45ae2898ca870092276c4599ce8cbb1c46119398c220a612c5ab0", size = 17961544, upload-time = "2026-12-11T19:13:28.292Z" },
-    { url = "https://files.pythonhosted.org/packages/c3/4b/ada5c8a8fa6db58fcc887074e92135847a923268d8daa43d5cdc0f99aa39/pycurl-7.49.1-cp315-cp315t-win_arm64.whl", hash = "sha256:441c2d70e72f0318ee8427458fadeaff55f5235250fa2ea237e37f3b47cfb8d6", size = 18337911, upload-time = "2026-12-11T19:13:31.748Z" },
-]
-
-[[package]]
 name = "requests"
 version = "2.34.2"
 source = { registry = "https://pypi.org/simple" }
@@ -391,7 +347,7 @@ dependencies = [
     { name = "bottle" },
     { name = "cheroot" },
     { name = "jaraco-text" },
-    { name = "pycurl" },
+    { name = "requests" },
 ]
 
 [package.optional-dependencies]
@@ -402,7 +358,6 @@ setproctitle = [
 [package.dev-dependencies]
 dev = [
     { name = "mock" },
-    { name = "requests" },
     { name = "setuptools" },
 ]
 
@@ -411,7 +366,7 @@ requires-dist = [
     { name = "bottle", specifier = ">=0.13" },
     { name = "cheroot", specifier = ">=10" },
     { name = "jaraco-text", specifier = "<4.1" },
-    { name = "pycurl", specifier = ">=7.45" },
+    { name = "requests", specifier = ">=2.31" },
     { name = "setproctitle", marker = "extra == 'setproctitle'", specifier = ">=1.3" },
 ]
 provides-extras = ["setproctitle"]
@@ -419,7 +374,6 @@ provides-extras = ["setproctitle"]
 [package.metadata.requires-dev]
 dev = [
     { name = "mock", specifier = ">=5" },
-    { name = "requests", specifier = ">=2.31" },
     { name = "setuptools", specifier = ">=77" },
 ]
 
