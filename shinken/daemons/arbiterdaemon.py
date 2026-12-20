@@ -32,6 +32,8 @@ import traceback
 import json
 import io
 
+from bottle import abort
+
 from shinken.objects.config import Config
 from shinken.external_command import ExternalCommandManager
 from shinken.dispatcher import Dispatcher
@@ -154,17 +156,49 @@ class IForArbiter(Interface):
     # Try to give some properties of our objects
     doc = 'Dump all objects of the type in [hosts, services, contacts, ' \
           'commands, hostgroups, servicegroups]'
+    # Security (audit finding "arbiter-get-objects_properties-attribute-read"):
+    # explicit whitelist of dumpable tables. The previous bare
+    # getattr(self.app.conf, table) allowed reading ANY conf attribute
+    # (topology, triggers, ...). Anything outside the whitelist is
+    # refused with 403.
+    ALLOWED_OBJECT_TABLES = frozenset([
+        'hosts', 'services', 'contacts', 'commands',
+        'hostgroups', 'servicegroups',
+    ])
+    # Fields never dumped: password is a secret in every case.
+    # command_line / code_src are configuration data but sensitive
+    # (a stolen token must not dump executable content); they are
+    # masked unless the admin opts in with
+    # expose_sensitive_object_properties=1.
+    ALWAYS_HIDDEN_OBJECT_PROPERTIES = frozenset(['password'])
+    SENSITIVE_OBJECT_PROPERTIES = frozenset(['command_line', 'code_src'])
+
     def get_objects_properties(self, table):
         logger.debug('ASK:: table= %s', table)
+        if table not in self.ALLOWED_OBJECT_TABLES:
+            logger.warning('get_objects_properties REFUSED: table %r is not '
+                           'in the allowed whitelist', table)
+            abort(403, 'Table not allowed: %s' % table)
         objs = getattr(self.app.conf, table, None)
         logger.debug("OBJS:: %s", objs)
         if objs is None or len(objs) == 0:
-            return []
+            return {'objects': []}
+        expose_sensitive = getattr(
+            self.app.conf, 'expose_sensitive_object_properties', False)
         res = []
         for obj in objs:
             ln = jsonify_r(obj)
+            if isinstance(ln, dict):
+                for prop in self.ALWAYS_HIDDEN_OBJECT_PROPERTIES:
+                    ln.pop(prop, None)
+                if not expose_sensitive:
+                    for prop in self.SENSITIVE_OBJECT_PROPERTIES:
+                        ln.pop(prop, None)
             res.append(ln)
-        return res
+        # Return a dict, not a bare list: bottle cannot serialize a
+        # list response (the endpoint used to answer 500 to everyone).
+        # Format change: callers must read the 'objects' key.
+        return {'objects': res}
     get_objects_properties.doc = doc
 
 

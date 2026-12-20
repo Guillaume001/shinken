@@ -96,6 +96,10 @@ class ShinkenAdmin():
         # Get hosts objects
         properties = [ 'host_name','use','act_depend_of']
         hosts = self.arb.get_objects_properties('hosts', properties)
+        # The arbiter endpoint now answers a dict {'objects': [...]}
+        # (a bare list was not serializable by bottle and 500'd).
+        if isinstance(hosts, dict):
+            hosts = hosts.get('objects', [])
 
         # Get services dependencies
         svcdep_buf = conf.read_config(files)

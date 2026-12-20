@@ -268,6 +268,14 @@ class Config(Item):
         'enforce_command_authorization':
             BoolProp(default=False),
 
+        # Security (audit finding "arbiter-get-objects_properties-attribute-read"):
+        # get_objects_properties masks command_line / code_src in its
+        # dumps by default (a stolen inter-daemon token must not dump
+        # executable content). Set to True to re-expose them for trusted
+        # admin tools. 'password' is NEVER dumped, whatever this flag.
+        'expose_sensitive_object_properties':
+            BoolProp(default=False),
+
         'log_passive_checks':
             BoolProp(default=True),
 
