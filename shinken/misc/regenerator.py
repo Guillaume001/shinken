@@ -520,8 +520,13 @@ class Regenerator(object):
 
         # We should clean all previously added hosts and services
         logger.debug("Clean hosts/service of %s" % c_id)
-        to_del_h = [h for h in self.hosts if h.instance_id == c_id]
-        to_del_srv = [s for s in self.services if s.instance_id == c_id]
+        # Hosts/services created by this regenerator may not carry an
+        # instance_id attribute: in py2 the brok data contained
+        # 'instance_id' (injected by Brok.prepare()) and update_element()
+        # propagated it onto the objects; that injection is gone now.
+        # Use getattr so a missing attribute can never crash this cleanup.
+        to_del_h = [h for h in self.hosts if getattr(h, 'instance_id', None) == c_id]
+        to_del_srv = [s for s in self.services if getattr(s, 'instance_id', None) == c_id]
 
         logger.debug("Cleaning host:%d srv:%d" % (len(to_del_h), len(to_del_srv)))
         # Clean hosts from hosts and hostgroups
@@ -533,7 +538,7 @@ class Regenerator(object):
         for hg in self.hostgroups:
             logger.debug("Cleaning hostgroup %s:%d" % (hg.get_name(), len(hg.members)))
             # Exclude from members the hosts with this inst_id
-            hg.members = [h for h in hg.members if h.instance_id != c_id]
+            hg.members = [h for h in hg.members if getattr(h, 'instance_id', None) != c_id]
             logger.debug("Len after clean %s" % len(hg.members))
 
         for s in to_del_srv:
@@ -542,7 +547,7 @@ class Regenerator(object):
 
         # Now clean service groups
         for sg in self.servicegroups:
-            sg.members = [s for s in sg.members if s.instance_id != c_id]
+            sg.members = [s for s in sg.members if getattr(s, 'instance_id', None) != c_id]
 
 
     # Get a new host. Add in in in progress tab
@@ -562,6 +567,12 @@ class Regenerator(object):
 
         h = Host({})
         self.update_element(h, data)
+        # Tag the host with its instance_id. In py2 the brok data carried
+        # 'instance_id' (injected by Brok.prepare()) and update_element()
+        # propagated it onto the object; that injection is gone now, so set
+        # it explicitly. Readers like manage_program_status_brok rely on
+        # this attribute to clean the objects of a departing instance.
+        h.instance_id = inst_id
 
         # We need to rebuild Downtime and Comment relationship
         for dtc in h.downtimes + h.comments:
@@ -616,6 +627,9 @@ class Regenerator(object):
 
         s = Service({})
         self.update_element(s, data)
+        # Tag the service with its instance_id, like done for hosts above
+        # (the py2 brok data injection that used to do it is gone).
+        s.instance_id = inst_id
 
         # We need to rebuild Downtime and Comment relationship
         for dtc in s.downtimes + s.comments:

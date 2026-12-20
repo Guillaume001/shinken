@@ -50,22 +50,42 @@ class Brok(object):
         return str(self.__dict__)
 
 
+    # instance_id is a property so that tagging a brok with an instance_id
+    # ALSO injects it into the brok data. This restores the py2 invariant
+    # that Brok.prepare() used to establish at consumption time:
+    #     self.data['instance_id'] = self.instance_id
+    # That injection was lost in the py3 port (8b8a98e5c) when prepare()
+    # became a no-op, breaking every consumer that reads data['instance_id']
+    # or relies on update_element() propagating it onto regenerated objects
+    # (Host/Service.instance_id). The tagging sites are numerous
+    # (scheduler.add_Brok, broker/receiver/satellite daemons, ...), so the
+    # invariant is enforced here, in a single place.
+    # The getter raises AttributeError when the attribute was never set, so
+    # getattr(b, 'instance_id', default) and hasattr(b, 'instance_id') keep
+    # their current meaning. The value lives in _instance_id so that pickle
+    # (used to transport broks) round-trips it through the instance __dict__.
+    @property
+    def instance_id(self):
+        return self._instance_id
+
+    @instance_id.setter
+    def instance_id(self, value):
+        self._instance_id = value
+        if isinstance(self.data, dict):
+            self.data['instance_id'] = value
+
+
     # We unserialize the data, and if some prop were
     # add after the serialize pass, we integer them in the data
     def prepare(self):
         # It's no more necessary to deseriazie the brok's data, as all broks
         # are already serialized/deserialiazed wthen they are transported.
-        # For compatibilty reasons, this method remains, but does nothing.
-        pass
-
-        # serialized when
-        # Maybe the brok is a old daemon one or was already prepared
-        # if so, the data is already ok
-#        if not self.prepared:
-#            self.data = deserialize(self.data)
-#            if hasattr(self, 'instance_id'):
-#                self.data['instance_id'] = self.instance_id
-#        self.prepared = True
+        # For compatibilty reasons, this method remains.
+        # It still re-injects instance_id into the data like py2 did: the
+        # instance_id property setter does it at tagging time, and this
+        # keeps the method contract for any direct caller.
+        if isinstance(self.data, dict) and hasattr(self, 'instance_id'):
+            self.data['instance_id'] = self.instance_id
 
 #    def __getstate__(self):
 #        # id is not in *_properties
