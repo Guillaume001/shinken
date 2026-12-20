@@ -42,32 +42,82 @@ permissions:
 jobs:
   # ---------- tests ----------
 
+  # The unit test suite runs on the production target distributions
+  # (AlmaLinux 10 and Debian 13 containers, like the rpm/deb jobs)
+  # instead of a generic ubuntu-latest runner: the daemons being
+  # tested are packaged for these targets, so the suite must pass
+  # there. Each container runs the full matrix of supported Python
+  # versions (3.12/3.13/3.14, installed by uv like before).
+  #
+  # The suite runs as an unprivileged user, like the previous
+  # ubuntu-latest job (runner user): container jobs default to root,
+  # and several tests spawn real daemons (test_scheduler_init) whose
+  # arbiter subprocess spins and times out when running as root.
+  # Running tests that execute arbitrary commands as root is also bad
+  # practice. Validated locally: 182 files, 0 failed as non-root on
+  # both almalinux:10 and debian:13.
   test:
-    name: test py${{ matrix.python-version }}
+    name: test ${{ matrix.target }} py${{ matrix.python-version }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.12", "3.13", "3.14"]
+        include:
+          - target: alma10
+            image: almalinux:10
+            python-version: "3.12"
+          - target: alma10
+            image: almalinux:10
+            python-version: "3.13"
+          - target: alma10
+            image: almalinux:10
+            python-version: "3.14"
+          - target: debian13
+            image: debian:13
+            python-version: "3.12"
+          - target: debian13
+            image: debian:13
+            python-version: "3.13"
+          - target: debian13
+            image: debian:13
+            python-version: "3.14"
+    container:
+      image: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends curl ca-certificates procps iputils-ping
+        # procps: pkill/pgrep used by test/run_tests.sh cleanup.
+        # openssl: packaging/gen-certs.sh needs it (test_tls_hardening);
+        #          the minimal AlmaLinux images do not ship it (Debian
+        #          pulls it via ca-certificates, install it explicitly).
+        # python3: several tests shell out to `python3` or execute scripts
+        #          with a #!/usr/bin/env python3 shebang (test_action,
+        #          test_external_mapping); the minimal debian image does
+        #          not ship it.
+        # util-linux: su/runuser used to drop to the test user.
+        # --allowerasing: the minimal AlmaLinux images ship curl-minimal,
+        # which conflicts with the full curl package.
+        run: |
+          if command -v dnf >/dev/null 2>&1; then
+            dnf install -y --allowerasing curl ca-certificates openssl python3 procps-ng iputils util-linux
+          else
+            apt-get update && apt-get install -y --no-install-recommends curl ca-certificates openssl python3 procps iputils-ping util-linux
+          fi
+
+      - name: Create the non-root test user
+        run: |
+          useradd -m tester
+          chown -R tester:tester "$GITHUB_WORKSPACE"
 
       - name: Install uv (pinned, sha256-verified)
-        run: |
-          INSTALL_DIR="$HOME/.local/bin" ci/install-uv.sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        run: su tester -c "INSTALL_DIR=\"\$HOME/.local/bin\" ci/install-uv.sh"
 
       - name: Install Python and the locked dependencies
         run: |
-          uv python install "${{ matrix.python-version }}"
-          # --locked: fail if uv.lock drifted from pyproject.toml; the
-          # install itself verifies every package hash from the lock.
-          uv sync --locked --group dev --python "${{ matrix.python-version }}"
+          su tester -c "export PATH=\"\$HOME/.local/bin:\$PATH\"; uv python install '${{ matrix.python-version }}' && uv sync --locked --group dev --python '${{ matrix.python-version }}'"
 
       - name: Run the unit test suite
-        run: test/run_tests.sh
+        run: su tester -c "export PATH=\"\$HOME/.local/bin:\$PATH\"; test/run_tests.sh"
 
   # ---------- rpm packages (AlmaLinux 8/9/10) ----------
 
