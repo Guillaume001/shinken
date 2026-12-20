@@ -34,7 +34,8 @@ import sys
 
 from shinken.scheduler import Scheduler
 from shinken.macroresolver import MacroResolver
-from shinken.external_command import ExternalCommandManager, stamp_network_origin
+from shinken.external_command import (ExternalCommand, ExternalCommandManager,
+                                      stamp_network_origin)
 from shinken.daemon import Daemon
 from shinken.property import PathProp, IntegerProp
 from shinken.log import logger
@@ -191,13 +192,26 @@ class IForArbiter(IArb):
     # arbiter is sending us a external command.
     # it can send us global command, or specific ones
     def run_external_commands(self, cmds):
+        # Audit follow-up (receiver relay): normalize LEGACY raw-string
+        # relays (old receivers sent cmd_line strings, which carry no
+        # author and no origin marker) into ExternalCommand objects
+        # BEFORE the server-side stamping, so the stamping applies to
+        # them too. A legacy string without author is then stamped
+        # from_network=True and REFUSED by enforce_command_authorization
+        # (fail-closed when the author is absent -- core and receiver
+        # are packaged together, matched versions are required).
+        # Local callers that pass strings directly to
+        # scheduler.run_external_command are unaffected (they never
+        # transit this endpoint).
+        cmds = [c if isinstance(c, ExternalCommand) else ExternalCommand(c)
+                for c in cmds]
         # Audit F1d: this endpoint is a NETWORK boundary -- stamp the
         # origin server-side at reception, overwriting any from_network
         # value carried by the deserialized payload (never trust the
         # client). Endpoint inventory: this is the ONLY network endpoint
         # receiving ExternalCommand objects (fed by the arbiter
-        # SchedulerLink.run_external_commands PUT; the receiver forwards
-        # raw cmd_line strings, see stamp_network_origin docstring).
+        # SchedulerLink.run_external_commands PUT and, in direct_routing
+        # mode, by the receiver relay).
         stamp_network_origin(cmds)
         self.app.sched.run_external_commands(cmds)
     run_external_commands.method = 'PUT'

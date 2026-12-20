@@ -307,7 +307,20 @@ class Receiver(Satellite):
         for sched_id in self.schedulers:
             sched = self.schedulers[sched_id]
             extcmds = sched['external_commands']
-            cmds = [extcmd.cmd_line for extcmd in extcmds]
+            # Audit follow-up (receiver -> scheduler relay): send the
+            # ExternalCommand OBJECTS, not the raw cmd_line strings.
+            # The submitter identity (author) and the origin markers
+            # (from_network / from_local_fifo) travel with the command
+            # so the scheduler can enforce_command_authorization with
+            # the author the receiver already checked upstream.
+            # Previously only cmd_line strings were sent, which dropped
+            # the author and let the scheduler treat the commands as
+            # internal (bypass). Core and receiver are packaged
+            # together, so matched versions are required: a scheduler
+            # receiving legacy raw strings normalizes them and stamps
+            # them network-origin, which fails closed when no author is
+            # present.
+            cmds = list(extcmds)
             con = sched.get('con', None)
             sent = False
             if not con:
