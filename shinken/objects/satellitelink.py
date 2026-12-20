@@ -29,6 +29,17 @@ import time
 import sys
 from shinken.util import get_obj_name_two_args_and_void
 from shinken.serializer import serialize, deserialize
+
+# Audit G2: client-side deserialization whitelists, per flow. Primitive
+# responses (bool/dict of primitives) need no custom class at all --
+# primitives do not go through SafeUnpickler.find_class, so an empty
+# set is enough and a forged payload carrying any object is refused.
+NO_CLASSES = frozenset()
+# get_external_commands responses are lists of ExternalCommand objects
+# (satellite.py get_external_commands returns serialize(cmds)).
+EXTERNAL_COMMAND_CLASSES = frozenset({
+    ('shinken.external_command', 'ExternalCommand'),
+})
 from shinken.objects.item import Item, Items
 from shinken.property import BoolProp, IntegerProp, StringProp, ListProp, DictProp, AddrProp
 from shinken.log import logger
@@ -279,8 +290,9 @@ class SatelliteLink(Item):
             # The server serializes the bool (a bare bool cannot be
             # rendered by bottle). Tolerate old servers returning a bare
             # body: anything undeserializable means "no conf".
+            # Audit G2: bool response -> no custom class allowed.
             try:
-                return deserialize(r)
+                return deserialize(r, allowed_classes=NO_CLASSES)
             except Exception:
                 return False
         except HTTPException as exp:
@@ -301,8 +313,9 @@ class SatelliteLink(Item):
             r = self.con.get('got_conf')
             # Protect against bad return: a malformed (or forged) answer
             # must never kill the arbiter dispatch loop.
+            # Audit G2: bool response -> no custom class allowed.
             try:
-                r = deserialize(r)
+                r = deserialize(r, allowed_classes=NO_CLASSES)
             except Exception:
                 self.con = None
                 return False
@@ -340,7 +353,10 @@ class SatelliteLink(Item):
             return
 
         try:
-            tab = deserialize(self.con.get('what_i_managed'))
+            # Audit G2: dict of primitives (instance_id -> push_flavor)
+            # -> no custom class allowed.
+            tab = deserialize(self.con.get('what_i_managed'),
+                              allowed_classes=NO_CLASSES)
             print("[%s]What i managed raw value is %s" % (self.get_name(), tab))
             # Protect against bad return
             if not isinstance(tab, dict):
@@ -417,7 +433,9 @@ class SatelliteLink(Item):
             content = self.con.get('get_external_commands', wait='long')
             #raw = zlib.decompress(base64.b64decode(content))
             #raw = zlib.decompress(content)
-            commands = deserialize(content)
+            # Audit G2: only ExternalCommand objects are expected here.
+            commands = deserialize(content,
+                                   allowed_classes=EXTERNAL_COMMAND_CLASSES)
             # Protect against bad return
             if not isinstance(commands, list):
                 self.con = None

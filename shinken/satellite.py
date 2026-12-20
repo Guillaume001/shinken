@@ -445,8 +445,12 @@ class Satellite(BaseSatellite):
                 try:
                     con = sched['con']
                     if con is not None:  # None = not initialized
+                        # Audit G2: put_results answers serialize(True)
+                        # (schedulerdaemon.py) -- a bool primitive, so no
+                        # custom class is allowed in the response.
                         send_ok = deserialize(
-                            con.put('put_results', serialize(ret))
+                            con.put('put_results', serialize(ret)),
+                            allowed_classes=frozenset()
                         )
                         # Not connected or sched is gone
                 except (HTTPException, KeyError) as exp:
