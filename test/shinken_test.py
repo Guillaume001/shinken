@@ -62,6 +62,20 @@ myself = os.path.abspath(__file__)
 global modules_dir
 modules_dir = os.environ.get('SHINKEN_MODULES_DIR', "modules")
 
+# Inter-daemon HTTP authentication bootstrap: give every test process (and
+# the daemon subprocesses it launches, which inherit the environment) a
+# shared token so that inter-daemon HTTP calls keep working with the
+# fail-closed authentication enabled. The token file is created once per
+# test process in a temporary directory; each test file runs in its own
+# process so tokens never leak between test files.
+from shinken.misc import sharedsecret
+if not os.environ.get(sharedsecret.ENV_VAR):
+    import tempfile
+    _auth_tmpdir = tempfile.mkdtemp(prefix='shinken-test-auth-')
+    _token_path = os.path.join(_auth_tmpdir, 'shared_secret')
+    os.environ[sharedsecret.ENV_VAR] = _token_path
+    sharedsecret.ensure_token_file(_token_path)
+
 
 class __DUMMY:
     def add(self, obj):

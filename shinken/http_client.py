@@ -39,6 +39,7 @@ PYCURL_VERSION = pycurl.version_info()[1]
 
 from shinken.bin import VERSION
 from shinken.log import logger
+from shinken.misc import sharedsecret
 
 class HTTPException(Exception):
     pass
@@ -53,11 +54,19 @@ class FileReader(object):
 
 class HTTPClient(object):
     def __init__(self, address='', port=0, use_ssl=False, timeout=3,
-                 data_timeout=120, uri='', strong_ssl=False, proxy=''):
+                 data_timeout=120, uri='', strong_ssl=False, proxy='',
+                 token=None):
         self.address = address
         self.port = port
         self.timeout = timeout
         self.data_timeout = data_timeout
+
+        # Inter-daemon authentication token (X-Shinken-Token header).
+        # None means "use the process-wide default token" (set by
+        # Daemon.setup_daemon); '' explicitly sends no header.
+        if token is None:
+            token = sharedsecret.get_default_token()
+        self.token = token
 
         if not uri:
             if use_ssl:
@@ -78,6 +87,9 @@ class HTTPClient(object):
         # Remove the Expect: 100-Continue default behavior of pycurl, because swsgiref do not
         # manage it
         headers = ['Expect:', 'Keep-Alive: 300', 'Connection: Keep-Alive']
+        # Inter-daemon authentication header (empty token = no header).
+        if self.token:
+            headers.append('%s: %s' % (sharedsecret.HEADER_NAME, self.token))
         user_agent = 'shinken:%s pycurl:%s' % (VERSION, PYCURL_VERSION)
         # Manages bug described in https://github.com/pycurl/pycurl/issues/124
         try:

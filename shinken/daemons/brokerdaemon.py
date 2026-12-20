@@ -234,7 +234,8 @@ class Broker(BaseSatellite):
         try:
             con = links[id]['con'] = HTTPClient(uri=uri,
                                                 strong_ssl=links[id]['hard_ssl_name_check'],
-                                                timeout=timeout, data_timeout=data_timeout)
+                                                timeout=timeout, data_timeout=data_timeout,
+                                                token=getattr(self, 'auth_token', None))
         except HTTPException as exp:
             # But the multiprocessing module is not compatible with it!
             # so we must disable it immediately after

@@ -329,7 +329,8 @@ class Satellite(BaseSatellite):
         try:
             sch_con = sched['con'] = HTTPClient(
                 uri=uri, strong_ssl=sched['hard_ssl_name_check'],
-                timeout=timeout, data_timeout=data_timeout)
+                timeout=timeout, data_timeout=data_timeout,
+                token=getattr(self, 'auth_token', None))
         except HTTPException as exp:
             logger.warning(
                 "[%s] Scheduler %s is not initialized or has network problem: %s",

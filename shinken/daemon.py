@@ -60,6 +60,7 @@ from shinken.modulesmanager import ModulesManager
 from shinken.property import StringProp, BoolProp, PathProp, ConfigPathProp, IntegerProp,\
     LogLevelProp
 from shinken.misc.common import setproctitle
+from shinken.misc import sharedsecret
 from shinken.profilermgr import profiler
 from shinken.util import get_memory
 from shinken.serializer import serialize, deserialize
@@ -849,10 +850,24 @@ class Daemon(object):
                 logger.info("Enabling hard SSL server name verification")
 
         # Let's create the HTTPDaemon, it will be exec after
+        # Inter-daemon HTTP authentication: load the shared token and pass
+        # it to the HTTP server (request verification). Also set it as the
+        # process-wide default so that client objects without access to the
+        # daemon configuration (SatelliteLink items on the arbiter side,
+        # the Scheduler object) still send the X-Shinken-Token header.
+        # Same configuration source as the SSL part (self for common
+        # daemons, self.conf for the arbiter).
+        shared_secret_file = getattr(ssl_conf, 'shared_secret_file', '')
+        self.auth_token = sharedsecret.load_token(shared_secret_file)
+        sharedsecret.set_default_token(self.auth_token)
+        self.http_allow_unauthenticated = BoolProp.pythonize(
+            getattr(ssl_conf, 'http_allow_unauthenticated', False))
         self.http_daemon = HTTPDaemon(self.host, self.port, http_backend,
                                       use_ssl, ca_cert, ssl_key,
                                       ssl_cert, ssl_conf.hard_ssl_name_check,
-                                      self.daemon_thread_pool_size)
+                                      self.daemon_thread_pool_size,
+                                      auth_token=self.auth_token,
+                                      allow_unauthenticated=self.http_allow_unauthenticated)
         # TODO: fix this "hack" :
         shinken.http_daemon.daemon_inst = self.http_daemon
 

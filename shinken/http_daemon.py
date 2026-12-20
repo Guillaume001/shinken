@@ -34,6 +34,7 @@ import inspect
 import json
 import zlib
 import base64
+import hmac
 import threading
 import traceback
 import io
@@ -83,6 +84,7 @@ from wsgiref import simple_server
 from shinken.log import logger
 from shinken.stats import statsmgr
 from shinken.serializer import deserialize
+from shinken.misc import sharedsecret
 
 # Let's load bottle! :)
 import bottle
@@ -364,9 +366,16 @@ class WSGIREFBackend(object):
 
 
 class HTTPDaemon(object):
+
+    # Endpoints exempt from authentication: liveness only, they carry no
+    # sensitive data and are needed for connection diagnostics.
+    # Everything else requires a valid X-Shinken-Token header.
+    AUTH_EXEMPT_ENDPOINTS = frozenset(['ping', 'get_running_id'])
+
     def __init__(self, host, port, http_backend, use_ssl, ca_cert,
                  ssl_key, ssl_cert, hard_ssl_name_check,
-                 daemon_thread_pool_size):
+                 daemon_thread_pool_size, auth_token='',
+                 allow_unauthenticated=False):
         self.port = port
         self.host = host
         self.srv = None
@@ -375,6 +384,17 @@ class HTTPDaemon(object):
             return
 
         self.use_ssl = use_ssl
+        self.auth_token = auth_token
+        self.allow_unauthenticated = allow_unauthenticated
+        if not self.auth_token and not self.allow_unauthenticated:
+            logger.critical(
+                "HTTP authentication is NOT configured (no shared secret "
+                "token). Fail-closed mode: only %s answer, all other "
+                "endpoints return 401. Create %s (see "
+                "packaging/gen-shared-secret.sh) and restart all daemons, "
+                "or set http_allow_unauthenticated=1 temporarily for "
+                "migrations." % (', '.join(sorted(self.AUTH_EXEMPT_ENDPOINTS)),
+                                 sharedsecret.DEFAULT_SHARED_SECRET_FILE))
 
         self.registered_fun = {}
         self.registered_fun_names = []
@@ -423,6 +443,36 @@ class HTTPDaemon(object):
     def run(self):
         self.srv.run()
 
+
+    def _check_request_token(self, cbname):
+        """Authenticate the current HTTP request before anything else.
+
+        Returns True when the request carries a valid token (or is on an
+        exempt endpoint), False when it is unauthenticated but allowed
+        through the migration escape hatch. Aborts with 401 when the
+        request must be refused.
+
+        Decisions applied here:
+        (a) fail-closed: a server without a configured token only answers
+            the exempt endpoints, everything else gets a 401;
+        (b) http_allow_unauthenticated=1 lets unauthenticated requests
+            through, logged CRITICAL at each use;
+        (c) everything is protected except ping and get_running_id.
+        """
+        if cbname in self.AUTH_EXEMPT_ENDPOINTS:
+            return True
+        token = bottle.request.get_header(sharedsecret.HEADER_NAME)
+        if self.auth_token:
+            if token and hmac.compare_digest(token, self.auth_token):
+                return True
+        if self.allow_unauthenticated:
+            logger.critical(
+                "HTTP: unauthenticated request on /%s allowed through "
+                "http_allow_unauthenticated=1 (MIGRATION ESCAPE HATCH - "
+                "INSECURE, disable it once the upgrade is done)", cbname)
+            return False
+        abort(401, 'Authentication required: missing or invalid %s header'
+                   % sharedsecret.HEADER_NAME)
 
     def _parse_request_params(self, cbname, method, request, args=[]):
         """
@@ -503,6 +553,12 @@ class HTTPDaemon(object):
                         t0 = time.time()
                         args_time = aqu_lock_time = calling_time = json_time = 0
                         need_lock = getattr(callback, 'need_lock', True)
+
+                        # Authenticate BEFORE parsing parameters or calling
+                        # anything: an unauthenticated request never reaches
+                        # the callback. Returns True when a valid token was
+                        # presented (used for the conditioned PICKLE_SAFE).
+                        token_ok = self._check_request_token(cbname)
 
                         # Warning : put the bottle.response set inside the wrapper
                         # because outside it will break bottle
