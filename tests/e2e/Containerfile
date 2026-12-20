@@ -1,0 +1,30 @@
+# E2E test image — Shinken stack + Thruk on AlmaLinux 9 **with systemd**.
+#
+# Uses the AlmaLinux init image so systemd is PID 1, exactly like a
+# production host: the shinken daemons and Thruk are managed through
+# their systemd units (systemctl start/stop/status), not launched by hand.
+# Run the container with:
+#   podman run -d --systemd=always --name <name> <image>
+# (run-e2e.sh does this for you).
+#
+# The image is intentionally minimal otherwise: every install step happens
+# in setup.sh at container start, so the RPMs / module zips under test are
+# always the ones staged in ./artifacts by run-e2e.sh (never stale
+# baked-in copies). Build the image through run-e2e.sh, which stages
+# ./artifacts first (see README.md).
+FROM almalinux/9-init
+
+# Artifacts staged by run-e2e.sh: rpms/*.rpm + mod-livestatus.zip +
+# mod-logstore-sqlite.zip.
+COPY artifacts/ /opt/e2e/artifacts/
+# Example hosts/services/commands configuration.
+COPY conf/ /opt/e2e/conf/
+# Scripts.
+COPY setup.sh run-tests.sh lql.py /opt/e2e/
+RUN chmod +x /opt/e2e/setup.sh /opt/e2e/run-tests.sh
+
+WORKDIR /opt/e2e
+
+# systemd is PID 1 (provided by the init image); run-e2e.sh starts the
+# container with --systemd=always and drives setup/tests via podman exec.
+CMD ["/sbin/init"]

@@ -1,0 +1,44 @@
+# Shinken E2E — full stack on AlmaLinux 9 (RPMs + modules + Thruk).
+#
+# Runs tests/e2e/run-e2e.sh which:
+#   1. builds the 7 shinken RPMs in an almalinux:9 podman container
+#   2. builds the livestatus / logstore-sqlite module zips
+#   3. builds the tests/e2e image and runs setup.sh + run-tests.sh inside
+#   4. collects /var/log/shinken + thruk logs
+#
+# Requires a self-hosted runner with podman and network access
+# (dnf repos + download.thruk.org). GitHub-hosted runners do not provide
+# podman, hence self-hosted.
+
+name: E2E
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e el9 + thruk
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check podman
+        run: podman version
+
+      - name: Run the E2E suite
+        run: tests/e2e/run-e2e.sh
+        env:
+          E2E_WORK: /tmp/shinken-e2e
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-logs
+          path: /tmp/shinken-e2e/logs/
+          if-no-files-found: warn
