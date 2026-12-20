@@ -23,12 +23,18 @@
 
 Provides local module management, independent of any remote service:
 
-    shinken install --local <module.zip> [--dest DIR] [--force]
+    shinken install --local <module.zip> [--modules-dir DIR] [--etc-dir DIR] [--force]
 
-A module zip carries a ``package.json`` (with at least a ``name``) and the
-module code (a ``module/`` package exposing ``get_instance``/``properties``).
-It is extracted into the modules directory that the daemons load from
-(``modules_dir``, /usr/lib/shinken/modules in the packages).
+A module zip carries a ``package.json`` (with at least a ``name``), the
+module code in ``module/`` and its configuration in ``etc/``. Installation
+splits the two, the same way the historical Shinken CLI did:
+
+* the **contents** of ``module/`` are copied flat into
+  ``<modules-dir>/<name>/`` (default ``/var/lib/shinken/modules``), which is
+  the directory the daemons load modules from (``modules_dir``);
+* the **contents** of ``etc/`` are merged into ``<etc-dir>/`` (default
+  ``/etc/shinken``), so ``etc/modules/foo.cfg`` lands in
+  ``/etc/shinken/modules/foo.cfg`` where ``cfg_dir=modules`` reads it.
 """
 
 import argparse
@@ -37,11 +43,13 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import zipfile
 
-# Default modules directory, matching the modules_dir the packages configure
-# (packaging/stage.sh rewrites modules_dir to $PREFIX/modules).
-DEFAULT_MODULES_DIR = '/usr/lib/shinken/modules'
+# Default installation roots, matching what the daemons use by default
+# (daemon.py find_modules_path) and where cfg_dir reads configuration.
+DEFAULT_MODULES_DIR = '/var/lib/shinken/modules'
+DEFAULT_ETC_DIR = '/etc/shinken'
 
 
 class CliError(Exception):
@@ -59,8 +67,7 @@ def _read_package_json(zf):
                   if os.path.basename(n) == 'package.json' and not n.endswith('/')]
     if not candidates:
         raise CliError('no package.json found in the zip: not a shinken module?')
-    # shallowest path first
-    candidates.sort(key=lambda n: n.count('/'))
+    candidates.sort(key=lambda n: n.count('/'))  # shallowest path first
     pkg_name = candidates[0]
     prefix = os.path.dirname(pkg_name)
     try:
@@ -73,9 +80,10 @@ def _read_package_json(zf):
 
 
 def _safe_members(zf, prefix):
-    """Yield (arcname_inside_module, ZipInfo) for members under ``prefix``.
+    """Yield (relative_path, ZipInfo) for members under ``prefix``.
 
-    Rejects anything that would escape the target directory (path traversal).
+    ``relative_path`` is relative to ``prefix``. Rejects anything that would
+    escape the target directory (path traversal).
     """
     prefix = prefix.rstrip('/') + '/' if prefix else ''
     for info in zf.infolist():
@@ -88,9 +96,8 @@ def _safe_members(zf, prefix):
             rel = name
         if not rel or rel.endswith('/'):
             continue  # directory entry or the prefix root itself
-        # path traversal guard
         norm = os.path.normpath(rel)
-        if norm.startswith('..') or os.path.isabs(norm) or norm.startswith('/'):
+        if norm.startswith('..') or os.path.isabs(norm):
             raise CliError('unsafe path in zip: %r' % name)
         yield rel, info
 
@@ -99,9 +106,9 @@ def _module_dir_name(name):
     """Turn a package.json ``name`` into a valid Python import identifier.
 
     The install directory name is used as the module's import name by
-    ModulesManager (``import_module('<dir>.module')``), so it must be a
-    valid identifier: dashes and other invalid characters become
-    underscores (e.g. ``logstore-sqlite`` -> ``logstore_sqlite``).
+    ModulesManager, so it must be a valid identifier: dashes and other
+    invalid characters become underscores (``logstore-sqlite`` ->
+    ``logstore_sqlite``).
     """
     ident = re.sub(r'\W', '_', name)
     if ident and ident[0].isdigit():
@@ -111,9 +118,22 @@ def _module_dir_name(name):
     return ident
 
 
+def _extract_zip(zf, prefix, dest):
+    """Extract the members under ``prefix`` into ``dest`` (path-traversal safe)."""
+    count = 0
+    for rel, info in _safe_members(zf, prefix):
+        target = os.path.join(dest, rel)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with zf.open(info) as src, open(target, 'wb') as dst:
+            shutil.copyfileobj(src, dst)
+        count += 1
+    return count
+
+
 def cmd_install_local(args):
     zippath = args.zipfile
-    dest_root = args.dest or DEFAULT_MODULES_DIR
+    modules_dir = args.modules_dir or DEFAULT_MODULES_DIR
+    etc_dir = args.etc_dir or DEFAULT_ETC_DIR
 
     if not os.path.isfile(zippath):
         raise CliError('no such file: %s' % zippath)
@@ -123,30 +143,52 @@ def cmd_install_local(args):
     with zipfile.ZipFile(zippath) as zf:
         prefix, meta = _read_package_json(zf)
         name = meta['name']
-        dest_dir = os.path.join(dest_root, _module_dir_name(name))
+        dir_name = _module_dir_name(name)
 
-        if os.path.exists(dest_dir):
-            if not args.force:
-                raise CliError('module %r is already installed in %s '
-                               '(use --force to overwrite)' % (name, dest_dir))
-            shutil.rmtree(dest_dir)
+        with tempfile.TemporaryDirectory(prefix='shinken-install-') as tmpdir:
+            _extract_zip(zf, prefix, tmpdir)
 
-        try:
-            os.makedirs(dest_dir, exist_ok=True)
-        except PermissionError:
-            raise CliError('cannot write to %s: root privileges required '
-                           '(or use --dest)' % dest_root)
+            # --- module code: contents of module/ copied flat into
+            # --- <modules_dir>/<dir_name>/
+            src_module = os.path.join(tmpdir, 'module')
+            code_dest = os.path.join(modules_dir, dir_name)
+            installed_code = False
+            if os.path.isdir(src_module):
+                if os.path.exists(code_dest):
+                    if not args.force:
+                        raise CliError('module %r is already installed in %s '
+                                       '(use --force to overwrite)' % (name, code_dest))
+                    shutil.rmtree(code_dest)
+                try:
+                    os.makedirs(modules_dir, exist_ok=True)
+                    shutil.copytree(src_module, code_dest)
+                except PermissionError:
+                    raise CliError('cannot write to %s: root privileges required '
+                                   '(or use --modules-dir)' % modules_dir)
+                installed_code = True
 
-        count = 0
-        for rel, info in _safe_members(zf, prefix):
-            target = os.path.join(dest_dir, rel)
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            with zf.open(info) as src, open(target, 'wb') as dst:
-                shutil.copyfileobj(src, dst)
-            count += 1
+            # --- configuration: contents of etc/ merged into <etc_dir>/
+            src_etc = os.path.join(tmpdir, 'etc')
+            installed_etc = False
+            if os.path.isdir(src_etc):
+                try:
+                    os.makedirs(etc_dir, exist_ok=True)
+                    # merge, overwriting only the files this module ships
+                    shutil.copytree(src_etc, etc_dir, dirs_exist_ok=True)
+                except PermissionError:
+                    raise CliError('cannot write to %s: root privileges required '
+                                   '(or use --etc-dir)' % etc_dir)
+                installed_etc = True
 
-    print('Installed module %s %s into %s (%d files)' % (
-        name, meta.get('version', ''), dest_dir, count))
+    if not installed_code and not installed_etc:
+        raise CliError('the zip has neither a module/ nor an etc/ directory: '
+                       'not a shinken module?')
+
+    print('Installed module %s %s' % (name, meta.get('version', '')))
+    if installed_code:
+        print('  code:     %s' % os.path.join(modules_dir, dir_name))
+    if installed_etc:
+        print('  config:   merged into %s' % etc_dir)
     print('Restart the daemon(s) that use it for the change to take effect.')
     return 0
 
@@ -160,8 +202,10 @@ def main(argv=None):
     install = sub.add_parser('install', help='Install a module')
     install.add_argument('--local', dest='zipfile', metavar='ZIPFILE',
                          help='install a module from a local zip file')
-    install.add_argument('--dest', metavar='DIR', default=None,
-                         help='modules directory (default: %s)' % DEFAULT_MODULES_DIR)
+    install.add_argument('--modules-dir', metavar='DIR', default=None,
+                         help='where module code goes (default: %s)' % DEFAULT_MODULES_DIR)
+    install.add_argument('--etc-dir', metavar='DIR', default=None,
+                         help='where module configuration is merged (default: %s)' % DEFAULT_ETC_DIR)
     install.add_argument('--force', action='store_true',
                          help='overwrite an already installed module')
 

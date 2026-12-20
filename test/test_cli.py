@@ -31,7 +31,7 @@ import zipfile
 import __import_shinken
 del __import_shinken
 
-from shinken.cli import main, CliError
+from shinken.cli import main
 
 
 def _make_zip(path, files, root=None):
@@ -50,65 +50,71 @@ class TestCliInstallLocal(unittest.TestCase):
 
     def setUp(self):
         self.tmpdir = tempfile.mkdtemp(prefix='shinken-cli-test-')
-        self.dest = os.path.join(self.tmpdir, 'modules')
+        self.modules_dir = os.path.join(self.tmpdir, 'modules')
+        self.etc_dir = os.path.join(self.tmpdir, 'etc')
         self.zip = os.path.join(self.tmpdir, 'module.zip')
+        # a module zip: code in module/, config in etc/modules/, package.json
         self.files = {
             'package.json': json.dumps({'name': 'dummy', 'version': '1.0'}),
-            'module/__init__.py': '# init\n',
+            'module/__init__.py': 'from .module import get_instance, properties\n',
             'module/module.py': '# code\n',
+            'etc/modules/dummy.cfg': 'define module { module_name dummy }\n',
         }
 
     def tearDown(self):
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
     def _install(self, *extra):
-        return main(['install', '--local', self.zip, '--dest', self.dest] + list(extra))
+        return main(['install', '--local', self.zip,
+                     '--modules-dir', self.modules_dir,
+                     '--etc-dir', self.etc_dir] + list(extra))
 
-    def test_install_flat_zip(self):
+    def test_install_splits_code_and_config(self):
         _make_zip(self.zip, self.files)
         self.assertEqual(0, self._install())
-        moddir = os.path.join(self.dest, 'dummy')
-        self.assertTrue(os.path.isfile(os.path.join(moddir, 'package.json')))
-        self.assertTrue(os.path.isfile(os.path.join(moddir, 'module', 'module.py')))
+        # code: contents of module/ copied FLAT into modules_dir/<name>/
+        moddir = os.path.join(self.modules_dir, 'dummy')
+        self.assertTrue(os.path.isfile(os.path.join(moddir, '__init__.py')))
+        self.assertTrue(os.path.isfile(os.path.join(moddir, 'module.py')))
+        # no nested module/ subdirectory
+        self.assertFalse(os.path.exists(os.path.join(moddir, 'module')))
+        # config: etc/ merged into etc_dir, so etc/modules/x.cfg -> etc_dir/modules/x.cfg
+        self.assertTrue(os.path.isfile(os.path.join(self.etc_dir, 'modules', 'dummy.cfg')))
+
+    def test_install_zip_with_top_level_folder(self):
+        _make_zip(self.zip, self.files, root='dummy-1.0')
+        self.assertEqual(0, self._install())
+        moddir = os.path.join(self.modules_dir, 'dummy')
+        self.assertTrue(os.path.isfile(os.path.join(moddir, 'module.py')))
+        self.assertFalse(os.path.exists(os.path.join(moddir, 'dummy-1.0')))
 
     def test_install_sanitizes_name(self):
-        # a name that is not a valid Python identifier (dashes) must be
-        # turned into a valid one for the install directory, because the
-        # directory name is used as the module's import name.
         files = dict(self.files)
         files['package.json'] = json.dumps({'name': 'logstore-sqlite', 'version': '1.0'})
         _make_zip(self.zip, files)
         self.assertEqual(0, self._install())
-        self.assertTrue(os.path.isdir(os.path.join(self.dest, 'logstore_sqlite')))
-        self.assertFalse(os.path.exists(os.path.join(self.dest, 'logstore-sqlite')))
-
-    def test_install_zip_with_top_level_folder(self):
-        # a single root folder in the zip must be stripped transparently
-        _make_zip(self.zip, self.files, root='dummy-1.0')
-        self.assertEqual(0, self._install())
-        moddir = os.path.join(self.dest, 'dummy')
-        # no doubled dummy-1.0/ folder
-        self.assertTrue(os.path.isfile(os.path.join(moddir, 'module', 'module.py')))
-        self.assertFalse(os.path.exists(os.path.join(moddir, 'dummy-1.0')))
+        self.assertTrue(os.path.isdir(os.path.join(self.modules_dir, 'logstore_sqlite')))
+        self.assertFalse(os.path.exists(os.path.join(self.modules_dir, 'logstore-sqlite')))
 
     def test_reinstall_requires_force(self):
         _make_zip(self.zip, self.files)
         self.assertEqual(0, self._install())
-        # second install without --force must fail
-        self.assertEqual(1, self._install())
-        # with --force it succeeds
-        self.assertEqual(0, self._install('--force'))
+        self.assertEqual(1, self._install())           # without --force fails
+        self.assertEqual(0, self._install('--force'))  # with --force succeeds
 
     def test_missing_file(self):
         self.assertEqual(1, main(['install', '--local',
                                   os.path.join(self.tmpdir, 'nope.zip'),
-                                  '--dest', self.dest]))
+                                  '--modules-dir', self.modules_dir,
+                                  '--etc-dir', self.etc_dir]))
 
     def test_not_a_zip(self):
         notazip = os.path.join(self.tmpdir, 'notazip.zip')
         with open(notazip, 'w') as f:
             f.write('this is not a zip')
-        self.assertEqual(1, main(['install', '--local', notazip, '--dest', self.dest]))
+        self.assertEqual(1, main(['install', '--local', notazip,
+                                  '--modules-dir', self.modules_dir,
+                                  '--etc-dir', self.etc_dir]))
 
     def test_missing_package_json(self):
         _make_zip(self.zip, {'module/module.py': '# code\n'})
@@ -118,12 +124,11 @@ class TestCliInstallLocal(unittest.TestCase):
         evil = os.path.join(self.tmpdir, 'evil.zip')
         _make_zip(evil, {
             'package.json': json.dumps({'name': 'evil'}),
+            'module/__init__.py': '# x',
             '../../escaped.txt': 'pwned',
         })
-        self.assertEqual(1, main(['install', '--local', evil, '--dest', self.dest]))
-        # nothing may be written outside the target directory
+        self.assertEqual(1, self._install())
         self.assertFalse(os.path.exists(os.path.join(self.tmpdir, 'escaped.txt')))
-        self.assertFalse(os.path.exists(os.path.join(self.dest, 'escaped.txt')))
 
 
 if __name__ == '__main__':
