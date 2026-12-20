@@ -214,9 +214,9 @@ class TestConfig(PropertiesTester, ShinkenTest):
 
         # SSL part
         ('use_ssl', False),
-        ('server_key', 'etc/certs/server.key'),
-        ('ca_cert', 'etc/certs/ca.pem'),
-        ('server_cert', 'etc/certs/server.cert'),
+        ('server_key', '/etc/shinken/certs/server.key'),
+        ('ca_cert', '/etc/shinken/certs/ca.pem'),
+        ('server_cert', '/etc/shinken/certs/server.cert'),
         ('hard_ssl_name_check', False),
         ('http_backend', 'auto'),
         ('shared_secret_file', ''),

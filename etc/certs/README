@@ -1,7 +1,22 @@
-# Do not use this KPI/Certs in production. they are only here for easy demo and ssl test in your testing env.
-# NOT IN YOUR PRODUCTION, NEVER!
-
-To generate a new:
-openssl req -new -nodes -out server-req.pem -keyout private/server-key.pem -config /etc/ssl/openssl.cnf
-openssl ca -config openssl.conf -out server-cert.pem -infiles server-req.pem
-
+# Certificates are NOT shipped in this repository nor in the packages.
+#
+# Rationale (security audit finding "committed-demo-tls-key"): demo
+# private key material was previously committed here (server.key matched
+# the committed server.cert) while the daemon defaults pointed at these
+# paths. Anyone with repo access held a usable private key.
+#
+# Certificates are now generated at package install time by
+# packaging/gen-certs.sh (called from the RPM %post / debian postinst),
+# which creates /etc/shinken/certs/ with a fresh local CA and server
+# keypair (never overwriting existing admin certificates).
+#
+# The daemon defaults (server_key / ca_cert / server_cert in
+# shinken/daemon.py and shinken/objects/config.py) point at
+# /etc/shinken/certs/, matching the shipped etc/shinken.cfg.in.
+#
+# Source checkouts: run packaging/gen-certs.sh with CERTS_DIR overridden
+# to a writable directory, or set server_key/ca_cert/server_cert
+# explicitly in your configuration before enabling use_ssl.
+#
+# This directory is git-ignored (except this README) so that locally
+# generated key material can never be committed by accident.

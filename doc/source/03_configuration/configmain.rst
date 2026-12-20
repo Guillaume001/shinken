@@ -544,11 +544,15 @@ Default:
 
 ::
 
-  ca_cert=/etc/certs/ca.pem
+  ca_cert=/etc/shinken/certs/ca.pem
 
 Certification Authority (CA) certificate
 
-.. warning::  Put full paths for certs
+.. warning::  Put full paths for certs. Certificates are generated at
+   package install time by packaging/gen-certs.sh into
+   /etc/shinken/certs (fresh local CA + server keypair, existing admin
+   certificates are never overwritten). No key material is shipped in
+   the repository or the packages.
 
 
 .. _configuration/configmain#server_cert:
@@ -566,11 +570,15 @@ Default:
 
 ::
 
-  server_cert=/etc/certs/server.cert
+  server_cert=/etc/shinken/certs/server.cert
 
 Server certificate for SSL
 
-.. warning::  Put full paths for certs
+.. warning::  Put full paths for certs. Certificates are generated at
+   package install time by packaging/gen-certs.sh into
+   /etc/shinken/certs (fresh local CA + server keypair, existing admin
+   certificates are never overwritten). No key material is shipped in
+   the repository or the packages.
 
 
 .. _configuration/configmain#server_key:
@@ -588,11 +596,15 @@ Default:
 
 ::
 
-  server_key=/etc/certs/server.key
+  server_key=/etc/shinken/certs/server.key
 
 Server key for SSL
 
-.. warning::  Put full paths for certs
+.. warning::  Put full paths for certs. Certificates are generated at
+   package install time by packaging/gen-certs.sh into
+   /etc/shinken/certs (fresh local CA + server keypair, existing admin
+   certificates are never overwritten). No key material is shipped in
+   the repository or the packages.
 
 
 .. _configuration/configmain#hard_ssl_name_check:

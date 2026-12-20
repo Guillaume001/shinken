@@ -240,9 +240,13 @@ class Daemon(object):
         'user':          StringProp(default=get_cur_user()),
         'group':         StringProp(default=get_cur_group()),
         'use_ssl':       BoolProp(default=False),
-        'server_key':     StringProp(default='etc/certs/server.key'),
-        'ca_cert':       StringProp(default='etc/certs/ca.pem'),
-        'server_cert':   StringProp(default='etc/certs/server.cert'),
+        # Certificates are generated at package install time by
+        # packaging/gen-certs.sh into /etc/shinken/certs (never shipped
+        # in the repo nor in the packages). Source checkouts must run
+        # gen-certs.sh themselves or point these properties elsewhere.
+        'server_key':     StringProp(default='/etc/shinken/certs/server.key'),
+        'ca_cert':       StringProp(default='/etc/shinken/certs/ca.pem'),
+        'server_cert':   StringProp(default='/etc/shinken/certs/server.cert'),
         'use_local_log': BoolProp(default=True),
         'log_level':     LogLevelProp(default='WARNING'),
         'hard_ssl_name_check':    BoolProp(default=False),

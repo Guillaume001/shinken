@@ -53,9 +53,9 @@ Let's see what it looks like:
   group=shinken
   idontcareaboutsecurity=0
   use_ssl=0
-  #certs_dir=etc/certs
-  #ca_cert=etc/certs/ca.pem
-  #server_cert=etc/certs/server.pem
+  #ca_cert=/etc/shinken/certs/ca.pem
+  #server_cert=/etc/shinken/certs/server.cert
+  #server_key=/etc/shinken/certs/server.key
   hard_ssl_name_check=0
   use_local_log=1
   local_log=brokerd.log
@@ -80,9 +80,9 @@ So here we have a scheduler:
     * idontcareaboutsecurity: If set to 1, you can run it under the root account. But seriously: do not do this. The default is 0 of course.
     * daemon_enabled : If set to 0, the daemon won't run. For example, in distributed setups where you only need a poller.
     * use_ssl=0
-    * #certs_dir=etc/certs
-    * #ca_cert=etc/certs/ca.pem
-    * #server_cert=etc/certs/server.pem
+    * #ca_cert=/etc/shinken/certs/ca.pem (generated at install time by packaging/gen-certs.sh)
+    * #server_cert=/etc/shinken/certs/server.cert
+    * #server_key=/etc/shinken/certs/server.key
     * hard_ssl_name_check=0
     * use_local_log=1 : Log all messages that match the log_level for this daemon in a local directory.
     * local_log=brokerd.log : Name of the log file where to save the logs.
