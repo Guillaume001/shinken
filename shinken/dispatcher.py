@@ -98,6 +98,12 @@ class Dispatcher(object):
         # Some flag about dispatch need or not
         self.dispatch_ok = False
         self.first_dispatch_done = False
+        # Backoff for re-dispatch: while dispatch is degraded (satellites
+        # unreachable, e.g. they have not opened their ports yet at startup),
+        # avoid re-dispatching in a tight loop that floods the logs without
+        # making progress.
+        self._last_dispatch_attempt = 0.0
+        self.dispatch_retry_interval = 5.0
 
         # Prepare the satellites confs
         for satellite in self.satellites:
@@ -335,6 +341,14 @@ class Dispatcher(object):
     def dispatch(self):
         # Ok, we pass at least one time in dispatch, so now errors are True errors
         self.first_dispatch_done = True
+
+        # Backoff: while dispatch is degraded (satellites unreachable, e.g.
+        # they have not opened their ports yet at startup), do not re-dispatch
+        # in a tight loop -- it floods the logs without making progress.
+        now = time.time()
+        if not self.dispatch_ok and (now - self._last_dispatch_attempt) < self.dispatch_retry_interval:
+            return
+        self._last_dispatch_attempt = now
 
         # If no needed to dispatch, do not dispatch :)
         if not self.dispatch_ok:
