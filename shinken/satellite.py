@@ -350,6 +350,17 @@ class Satellite(BaseSatellite):
             )
             sched['con'] = None
             return
+        except (TypeError, ValueError) as exp:
+            # Malformed (or forged) answer on get_running_id: never let a
+            # bad response kill the daemon. Drop the connection, it will be
+            # re-initialized on a later loop turn.
+            logger.warning(
+                "[%s] Scheduler %s sent a malformed running_id: %r. "
+                "Connection dropped, will retry later.",
+                self.name, sname, exp
+            )
+            sched['con'] = None
+            return
 
         # The schedulers have been restarted: it has a new run_id.
         # So we clear all verifs, they are obsolete now.

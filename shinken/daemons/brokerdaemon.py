@@ -279,6 +279,16 @@ class Broker(BaseSatellite):
             links[id]['con'] = None
             traceback.print_stack()
             return
+        except (TypeError, ValueError) as exp:
+            # Malformed (or forged) answer on get_running_id: never let a
+            # bad response kill the daemon. Drop the connection, it will be
+            # re-initialized on a later loop turn.
+            logger.warning(
+                "Malformed running_id received from the %s %s: %r. "
+                "Connection dropped, will retry later.",
+                type, links[id]['name'], exp)
+            links[id]['con'] = None
+            return
 
         logger.info("Connection OK to the %s %s", type, links[id]['name'])
 

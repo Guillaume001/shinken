@@ -289,8 +289,14 @@ class SatelliteLink(Item):
             return False
 
         try:
-            r = deserialize(self.con.get('got_conf'))
-            # Protect against bad return
+            r = self.con.get('got_conf')
+            # Protect against bad return: a malformed (or forged) answer
+            # must never kill the arbiter dispatch loop.
+            try:
+                r = deserialize(r)
+            except Exception:
+                self.con = None
+                return False
             if not isinstance(r, bool):
                 return False
             return r
@@ -327,7 +333,6 @@ class SatelliteLink(Item):
         try:
             tab = deserialize(self.con.get('what_i_managed'))
             print("[%s]What i managed raw value is %s" % (self.get_name(), tab))
-
             # Protect against bad return
             if not isinstance(tab, dict):
                 print("[%s]What i managed: Got exception: bad what_i_managed returns" %
@@ -353,6 +358,13 @@ class SatelliteLink(Item):
             self.con = None
             print("[%s]What i managed: Got exception: %s %s %s" %
                   (self.get_name(), exp, type(exp), exp.__dict__))
+            self.managed_confs = {}
+        except Exception as exp:
+            # Malformed (or forged) answer: never let a bad response kill
+            # the arbiter dispatch loop. Drop the connection and retry later.
+            print("[%s]What i managed: Got exception: malformed answer: %s" %
+                  (self.get_name(), exp))
+            self.con = None
             self.managed_confs = {}
 
 
