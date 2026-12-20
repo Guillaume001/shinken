@@ -259,14 +259,18 @@ class Config(Item):
             BoolProp(default=True),
 
         # Security (audit finding "extcmd-resolve-command-no-author-authz"):
-        # when True, external commands carrying a submitter identity
-        # (ExternalCommand.author, e.g. the AuthUser of a livestatus
-        # COMMAND request) are only executed if that contact has
-        # can_submit_commands or is_admin. Default False preserves the
-        # historical behavior; internal/system commands (no author)
-        # are never affected.
+        # ENABLED BY DEFAULT (True) since the J hardening wave: external
+        # commands carrying a submitter identity (ExternalCommand.author,
+        # e.g. the AuthUser of a livestatus COMMAND request) are only
+        # executed if that contact has can_submit_commands or is_admin
+        # (unknown contacts are refused, fail-closed). Internal/system
+        # commands (no author: daemons, modules, dispatcher, FIFO) are
+        # never affected. Set to False to restore the historical behavior
+        # (migration escape hatch, e.g. if your frontends submit commands
+        # with an AuthUser that maps to a contact without
+        # can_submit_commands).
         'enforce_command_authorization':
-            BoolProp(default=False),
+            BoolProp(default=True),
 
         # Security (audit finding "arbiter-get-objects_properties-attribute-read"):
         # get_objects_properties masks command_line / code_src in its

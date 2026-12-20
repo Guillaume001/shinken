@@ -58,6 +58,13 @@ def make_manager(enforce=True, contacts=None, pipe_path=None):
 
 class TestExternalCommandAuthorization(unittest.TestCase):
 
+    def test_enforcement_enabled_by_default_in_config(self):
+        # J hardening wave: the opt-in introduced by the original fix is
+        # now ON by default (migration escape hatch: set it to False).
+        from shinken.objects.config import Config
+        prop = Config.properties['enforce_command_authorization']
+        self.assertTrue(prop.default)
+
     def test_external_command_default_author_is_none(self):
         cmd = ExternalCommand('[123] ADD_HOST_COMMENT;h;1;a;c')
         self.assertIsNone(cmd.author)

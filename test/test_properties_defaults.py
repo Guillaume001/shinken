@@ -222,7 +222,7 @@ class TestConfig(PropertiesTester, ShinkenTest):
         ('http_backend', 'auto'),
         ('shared_secret_file', ''),
         ('http_allow_unauthenticated', False),
-        ('enforce_command_authorization', False),
+        ('enforce_command_authorization', True),
         ('expose_sensitive_object_properties', False),
 
         ('human_timestamp_log', False),

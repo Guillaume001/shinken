@@ -138,6 +138,16 @@ tls_verify=1
 # If cherrypy3 is not available, it will fail back to swsgiref
 http_backend=auto
 
+# External command authorization (security hardening, ON by default):
+# commands carrying a submitter identity (e.g. the AuthUser of a
+# livestatus COMMAND request) are only executed if that contact has
+# can_submit_commands or is_admin set; unknown contacts are refused.
+# Internal/system commands (daemons, modules, FIFO nagios.cmd) are not
+# affected. MIGRATION: set enforce_command_authorization=0 to restore
+# the historical behavior if your frontends submit commands with an
+# identity that maps to a contact without can_submit_commands.
+enforce_command_authorization=1
+
 
 # Export all shinken inner performances
 # into a statsd server. By default at localhost:8125 (UDP)
