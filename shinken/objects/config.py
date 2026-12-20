@@ -258,6 +258,16 @@ class Config(Item):
         'log_external_commands':
             BoolProp(default=True),
 
+        # Security (audit finding "extcmd-resolve-command-no-author-authz"):
+        # when True, external commands carrying a submitter identity
+        # (ExternalCommand.author, e.g. the AuthUser of a livestatus
+        # COMMAND request) are only executed if that contact has
+        # can_submit_commands or is_admin. Default False preserves the
+        # historical behavior; internal/system commands (no author)
+        # are never affected.
+        'enforce_command_authorization':
+            BoolProp(default=False),
+
         'log_passive_checks':
             BoolProp(default=True),
 

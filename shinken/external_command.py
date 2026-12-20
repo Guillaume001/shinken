@@ -45,8 +45,12 @@ from shinken.misc.common import DICT_MODATTR
 class ExternalCommand(object):
     my_type = 'externalcommand'
 
-    def __init__(self, cmd_line):
+    def __init__(self, cmd_line, author=None):
         self.cmd_line = cmd_line
+        # Identity of the submitter (e.g. the AuthUser declared on a
+        # livestatus COMMAND request). None means an internal/system
+        # command (daemon, module, dispatcher) which is always allowed.
+        self.author = author
 
 
 """ TODO: Add some comment about this class for the doc"""
@@ -446,13 +450,24 @@ class ExternalCommandManager(object):
                 os.unlink(self.pipe_path)
 
             if not os.path.exists(self.pipe_path):
-                os.umask(0)
+                # The fifo mode is given explicitly to mkfifo: no need to
+                # zero the umask, and above all DO NOT leak os.umask(0)
+                # to the whole process (security audit follow-up).
+                old_umask = os.umask(0)
                 try:
                     os.mkfifo(self.pipe_path, 0o660)
-                    open(self.pipe_path, 'w+', os.O_NONBLOCK)
+                    # py3: open(path, 'w+') on a fifo raises
+                    # io.UnsupportedOperation (a fifo is not seekable),
+                    # which the OSError handler below did not catch.
+                    # Use a raw non-blocking write open to check the
+                    # fifo is usable, like py2 effectively did.
+                    fd = os.open(self.pipe_path, os.O_WRONLY | os.O_NONBLOCK)
+                    os.close(fd)
                 except OSError as exp:
-                    self.error("Pipe creation failed (%s): %s" % (self.pipe_path, exp))
+                    logger.error("Pipe creation failed (%s): %s", self.pipe_path, exp)
                     return None
+                finally:
+                    os.umask(old_umask)
         self.fifo = os.open(self.pipe_path, os.O_NONBLOCK)
         return self.fifo
 
@@ -501,6 +516,23 @@ class ExternalCommandManager(object):
         if self.mode == 'receiver':
             return
 
+        # Authorization check (security audit finding
+        # "extcmd-resolve-command-no-author-authz"): can_submit_commands
+        # was defined on contacts but never consulted. We only check it
+        # when (1) the admin enabled enforcement
+        # (enforce_command_authorization, default False for compat) AND
+        # (2) a submitter identity is attached to the command. Internal
+        # / system commands (author=None: daemons, modules, dispatcher,
+        # scheduler internal calls) are always allowed so legitimate
+        # internal paths never break.
+        author = getattr(excmd, 'author', None)
+        conf = getattr(self, 'conf', None)
+        if author is not None and getattr(conf, 'enforce_command_authorization', False):
+            if not self._contact_can_submit_commands(author):
+                logger.warning("External command REFUSED: contact '%s' is not "
+                               "allowed to submit commands: %s", author, command)
+                return
+
         if r is not None:
             is_global = r['global']
             if not is_global:
@@ -512,6 +544,26 @@ class ExternalCommandManager(object):
             else:
                 command = r['cmd']
                 self.dispatch_global_command(command)
+
+    def _contact_can_submit_commands(self, author):
+        """Check whether the named contact may submit external commands.
+
+        Fail-closed: an unknown contact is refused. A known contact must
+        have can_submit_commands or is_admin set (security audit finding
+        "extcmd-resolve-command-no-author-authz").
+        """
+        contacts = getattr(self, 'contacts', None)
+        if contacts is None:
+            return False
+        contact = contacts.find_by_name(author)
+        if contact is None:
+            logger.warning("External command REFUSED: unknown contact '%s'", author)
+            return False
+        if getattr(contact, 'can_submit_commands', False) or getattr(contact, 'is_admin', False):
+            return True
+        logger.warning("External command REFUSED: contact '%s' has neither "
+                       "can_submit_commands nor is_admin", author)
+        return False
 
 
     # Ok the command is not for every one, so we search
