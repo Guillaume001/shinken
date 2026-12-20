@@ -38,7 +38,8 @@ def make_manager(enforce=True, contacts=None, pipe_path=None, mode='applyer'):
         hosts=None, services=None, hostgroups=None, commands=None,
         servicegroups=None, contactgroups=None, timeperiods=None,
         contacts=contacts or SimpleNamespace(find_by_name=lambda name: None),
-        command_file=pipe_path or os.path.join(tempfile.mkdtemp(), 'nagios.cmd'),
+        command_file=(pipe_path if pipe_path is not None
+                      else os.path.join(tempfile.mkdtemp(), 'nagios.cmd')),
         log_external_commands=False,
         enforce_command_authorization=enforce,
     )

@@ -35,7 +35,8 @@ def make_manager(enforce=True, contacts=None, pipe_path=None, mode='applyer'):
         hosts=None, services=None, hostgroups=None, commands=None,
         servicegroups=None, contactgroups=None, timeperiods=None,
         contacts=contacts or SimpleNamespace(find_by_name=lambda name: None),
-        command_file=pipe_path or os.path.join(tempfile.mkdtemp(), 'nagios.cmd'),
+        command_file=(pipe_path if pipe_path is not None
+                      else os.path.join(tempfile.mkdtemp(), 'nagios.cmd')),
         log_external_commands=False,
         enforce_command_authorization=enforce,
     )
@@ -80,12 +81,24 @@ class TestFifoTrustedPath(unittest.TestCase):
         tmpdir = tempfile.mkdtemp()
         pipe = os.path.join(tmpdir, 'nagios.cmd')
         manager = make_manager(pipe_path=pipe)
-        manager.open()
-        mode = os.stat(pipe).st_mode & 0o777
-        self.assertEqual(0o660, mode,
-                         'the fifo must be 0660 (owner/group only)')
-        import stat
-        self.assertTrue(stat.S_ISFIFO(os.stat(pipe).st_mode))
+        fifo = manager.open()
+        try:
+            self.assertIsNotNone(fifo,
+                                 'open() must succeed on first creation')
+            mode = os.stat(pipe).st_mode & 0o777
+            self.assertEqual(0o660, mode,
+                             'the fifo must be 0660 (owner/group only)')
+            import stat
+            self.assertTrue(stat.S_ISFIFO(os.stat(pipe).st_mode))
+        finally:
+            if manager.fifo is not None:
+                os.close(manager.fifo)
+                manager.fifo = None
+
+    def test_open_without_command_file_returns_none(self):
+        # Default config: command_file is empty -> no fifo, no error.
+        manager = make_manager(pipe_path='')
+        self.assertIsNone(manager.open())
 
     def test_fifo_command_keeps_internal_pass_after_network_relay(self):
         # The arbiter relays FIFO-read commands to the scheduler over

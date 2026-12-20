@@ -501,6 +501,9 @@ class ExternalCommandManager(object):
 
 
     def open(self):
+        # No command file configured: nothing to open (default config).
+        if not self.pipe_path:
+            return None
         # At the first open del and create the fifo
         if self.fifo is None:
             if os.path.exists(self.pipe_path):
@@ -531,19 +534,32 @@ class ExternalCommandManager(object):
                                      grp.getgrnam('nagios').gr_gid)
                         except (KeyError, OSError, ImportError):
                             pass
-                    # py3: open(path, 'w+') on a fifo raises
-                    # io.UnsupportedOperation (a fifo is not seekable),
-                    # which the OSError handler below did not catch.
-                    # Use a raw non-blocking write open to check the
-                    # fifo is usable, like py2 effectively did.
-                    fd = os.open(self.pipe_path, os.O_WRONLY | os.O_NONBLOCK)
-                    os.close(fd)
                 except OSError as exp:
                     logger.error("Pipe creation failed (%s): %s", self.pipe_path, exp)
                     return None
                 finally:
                     os.umask(old_umask)
-        self.fifo = os.open(self.pipe_path, os.O_NONBLOCK)
+        # (Re)open the read end FIRST: the write usability check below
+        # fails with ENXIO when no reader holds the fifo, which made
+        # open() fail on first creation (pre-existing bug). Reopening
+        # also replaces a stale closed fd after get() reset the fifo.
+        try:
+            self.fifo = os.open(self.pipe_path, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError as exp:
+            logger.error("Pipe open failed (%s): %s", self.pipe_path, exp)
+            self.fifo = None
+            return None
+        # Usability check: a writer can open the fifo now that we hold
+        # the read end (py3: open(path, 'w+') on a fifo raises
+        # io.UnsupportedOperation, hence the raw non-blocking open).
+        try:
+            fd = os.open(self.pipe_path, os.O_WRONLY | os.O_NONBLOCK)
+            os.close(fd)
+        except OSError as exp:
+            logger.error("Pipe creation failed (%s): %s", self.pipe_path, exp)
+            os.close(self.fifo)
+            self.fifo = None
+            return None
         return self.fifo
 
 

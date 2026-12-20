@@ -814,13 +814,20 @@ class Arbiter(Daemon):
         # Now we can get all initial broks for our satellites
         self.get_initial_broks_from_satellitelinks()
 
-        suppl_socks = None
-
         # Now create the external commander. It's just here to dispatch
         # the commands to schedulers
         e = ExternalCommandManager(self.conf, 'dispatcher')
         e.load_arbiter(self)
         self.external_command = e
+
+        # Open the local command fifo right away (when command_file is
+        # configured): it is the TRUSTED local command path (audit
+        # follow-up -- the fifo permissions are the authentication).
+        # Previously open() was only called inside the `if ins:` branch
+        # below, which never fired because suppl_socks stays None until
+        # the fifo is opened -- so the local FIFO was never read at all.
+        self.fifo = e.open()
+        suppl_socks = [self.fifo] if self.fifo is not None else None
 
         logger.debug("Run baby, run...")
         timeout = 1.0
@@ -836,6 +843,7 @@ class Arbiter(Daemon):
                     for ext_cmd in ext_cmds:
                         self.external_commands.append(ext_cmd)
                 else:
+                    # Empty read (writer closed): reopen the fifo.
                     self.fifo = self.external_command.open()
                     if self.fifo is not None:
                         suppl_socks = [self.fifo]
