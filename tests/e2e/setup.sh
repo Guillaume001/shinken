@@ -56,10 +56,22 @@ dnf install -y "$ARTIFACTS"/rpms/*.rpm
 log "=== 3. runtime dir (tmpfiles.d, as at boot) ==="
 systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf
 
-log "=== 4. E2E config: commands + hosts + services ==="
-cp "$E2E_DIR"/conf/commands/*.cfg /etc/shinken/commands/
-cp "$E2E_DIR"/conf/hosts/*.cfg /etc/shinken/hosts/
-cp "$E2E_DIR"/conf/services/*.cfg /etc/shinken/services/
+log "=== 4. E2E config: commands + hosts + services + groups + templates ==="
+# Stage every E2E config subdirectory into the matching /etc/shinken
+# directory (the packaged shinken.cfg declares a cfg_dir for each of
+# them). New subdirectories (templates, timeperiods, hostgroups,
+# servicegroups, contacts, contactgroups, dependencies, escalations)
+# are picked up automatically -- listing them explicitly here had
+# drifted out of sync with conf/ and broke the config pre-flight.
+for d in "$E2E_DIR"/conf/*/; do
+    name=$(basename "$d")
+    [ -d "/etc/shinken/$name" ] || { log "WARNING: no /etc/shinken/$name, skipping conf/$name"; continue; }
+    for f in "$d"*.cfg; do
+        [ -e "$f" ] || continue   # empty glob
+        cp "$f" "/etc/shinken/$name/"
+    done
+    log "staged conf/$name -> /etc/shinken/$name"
+done
 # The packaged check_host_alive uses check_ping, which needs raw-socket
 # privileges a container usually does not have (host would stay DOWN and
 # spam notifications). Point it at check_dummy so every host is UP and
@@ -81,6 +93,30 @@ log "=== 5. modules via the shinken CLI (reads modules_dir from the config) ==="
 # definition (/etc/shinken/modules/livestatus.cfg) to exist already.
 /usr/bin/shinken install --local "$ARTIFACTS/mod-livestatus.zip" --force
 /usr/bin/shinken install --local "$ARTIFACTS/mod-logstore-sqlite.zip" --force
+
+# E2E livestatus module settings, written AFTER the install (which
+# ships the secured defaults). The packaged defaults refuse the COMMAND
+# lines run-tests.sh relies on for the force-check assertions:
+# allow_commands defaults to 0 and enforce_command_authorization (core,
+# default 1) fails closed on the 'anonymous' author. Enable commands
+# from localhost only, and attribute them to the 'operator' contact
+# (can_submit_commands=1, see conf/contacts/) through
+# default_command_author -- which also exercises that option end to
+# end. require_authuser stays 0 (the assertions send no AuthUser header,
+# like Thruk does).
+cat > /etc/shinken/modules/livestatus.cfg <<'EOF'
+define module {
+    module_name             livestatus
+    module_type             livestatus
+    host                    127.0.0.1
+    port                    50000
+    modules                 logstore-sqlite
+    allow_commands          1
+    allowed_hosts           127.0.0.1
+    default_command_author  operator
+    require_authuser        0
+}
+EOF
 
 log "=== 6. config pre-flight check ==="
 /usr/bin/shinken-arbiter -v -c /etc/shinken/shinken.cfg > /tmp/e2e-config-check.log 2>&1 \

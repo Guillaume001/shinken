@@ -102,6 +102,21 @@ else
     ko "arbiter log has no EXTERNAL COMMAND since startup"
 fi
 
+# Negative assertion: a COMMAND declaring an AuthUser without command
+# rights (auditor: can_submit_commands=0, see conf/contacts/) must be
+# REFUSED by the arbiter (enforce_command_authorization=1) -- the
+# default_command_author fallback must NOT override an explicit AuthUser.
+echo "--- 4ter. COMMAND with unauthorized AuthUser is refused ---"
+ts=$(date +%s)
+lql "COMMAND [$ts] SCHEDULE_HOST_CHECK;e2e-host;$ts\nAuthUser: auditor\n\n" > /dev/null
+sleep 4
+if awk -v ts="$ts" '/^\[/{ t=substr($0,2,10)+0 } t>=ts && /REFUSED/ && /auditor/ {found=1} END{exit !found}' \
+        /var/log/shinken/arbiterd.log; then
+    ok "COMMAND with AuthUser auditor (no rights) refused by the arbiter"
+else
+    ko "COMMAND with AuthUser auditor was NOT refused by the arbiter"
+fi
+
 # ------------------------------------------------- 4bis. check_ping (ping_group_range)
 # The poller runs as the nagios user. In a rootless podman container the
 # netns gets an empty ping_group_range (0 0), so unprivileged ICMP sockets
