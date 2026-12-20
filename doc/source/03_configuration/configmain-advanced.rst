@@ -1246,16 +1246,29 @@ Example:
 
   illegal_macro_output_chars=`-$^&"|'<>
 
-This option allows you to specify illegal characters that should be stripped from :ref:`macros <thebasics/macros>` before being used in notifications, event handlers, and other commands. This DOES NOT affect macros used in service or host check commands. You can choose to not strip out the characters shown in the example above, but I recommend you do not do this. Some of these characters are interpreted by the shell (i.e. the backtick) and can lead to security problems. The following macros are stripped of the characters you specify:
+This option allows you to specify illegal characters that should be stripped from :ref:`macros <thebasics/macros>` before being used in notifications, event handlers, and other commands. This DOES NOT affect macros used in service or host check commands. You can choose to not strip out the characters shown in the example above, but I recommend you do not do this. Some of these characters are interpreted by the shell (i.e. the backtick) and can lead to security problems.
+
+The default value is `` `~\$&|'"<>;`` plus the newline character: it covers the shell command separators (``;`` ``|`` ``&`` newline), the substitution characters (backtick, ``$``), the redirections (``<`` ``>``) and the quote/backslash breakout characters, so that a forged plugin output cannot inject shell commands into a command line executed with ``shell=True``.
+
+The following macros are stripped of the characters you specify:
 
   * "$HOSTOUTPUT$"
+  * "$LONGHOSTOUTPUT$"
   * "$HOSTPERFDATA$"
-  * "$HOSTACKAUTHOR$"
+  * "$LASTHOSTPERFDATA$"
+  * "$HOSTACKAUTHOR$" (and its NAME/ALIAS variants)
   * "$HOSTACKCOMMENT$"
   * "$SERVICEOUTPUT$"
+  * "$LONGSERVICEOUTPUT$"
   * "$SERVICEPERFDATA$"
-  * "$SERVICEACKAUTHOR$"
+  * "$LASTSERVICEPERFDATA$"
+  * "$SERVICEACKAUTHOR$" (and its NAME/ALIAS variants)
   * "$SERVICEACKCOMMENT$"
+
+Custom object macros ($_HOSTCUSTOMVAR$, $_SERVICECUSTOMVAR$, ...) are
+stripped too: they can be modified at runtime by external commands
+(CHANGE_CUSTOM_HOST_VAR & friends) and are therefore potentially
+attacker-controlled as well.
 
 
 .. _configuration/configmain-advanced#use_regexp_matching:

@@ -102,6 +102,85 @@ class TestMacroResolver(ShinkenTest):
             print(com)
             self.assertEqual('plugins/nothing monculcestdupoulet', com)
 
+    # LONGSERVICEOUTPUT/LONGHOSTOUTPUT are plugin output too: they must be
+    # stripped from illegal characters like the other output macros
+    # (regression: they were missing from output_macros).
+    def test_long_output_macros_sanitized(self):
+        mr = self.get_mr()
+        (svc, hst) = self.get_hst_svc()
+        data = svc.get_data_for_checks()
+        illegal_macro_output_chars = self.sched.conf.illegal_macro_output_chars
+        for c in illegal_macro_output_chars:
+            svc.long_output = 'line1' + c + 'line2'
+            cc = CommandCall(self.conf.commands, "special_macro!$LONGSERVICEOUTPUT$")
+            com = mr.resolve_command(cc, data)
+            self.assertEqual('plugins/nothing line1line2', com)
+            hst.long_output = 'line1' + c + 'line2'
+            cc = CommandCall(self.conf.commands, "special_macro!$LONGHOSTOUTPUT$")
+            com = mr.resolve_command(cc, data)
+            self.assertEqual('plugins/nothing line1line2', com)
+
+    # Custom vars can be changed at runtime by external commands
+    # (CHANGE_CUSTOM_SVC_VAR & friends), so they are potentially
+    # attacker-controlled and must be stripped like output macros
+    # (regression: the CUSTOM branch had no sanitization at all).
+    def test_custom_macro_sanitized(self):
+        mr = self.get_mr()
+        (svc, hst) = self.get_hst_svc()
+        data = svc.get_data_for_checks()
+        illegal_macro_output_chars = self.sched.conf.illegal_macro_output_chars
+        for c in illegal_macro_output_chars:
+            svc.customs['_CUSTNAME'] = 'value' + c + 'x'
+            cc = CommandCall(self.conf.commands, "special_macro!$_SERVICECUSTNAME$")
+            com = mr.resolve_command(cc, data)
+            self.assertEqual('plugins/nothing valuex', com)
+
+    # Reprise du PoC de l'audit de securite: un output forge (breakout de
+    # quote + ';', backticks, $(), pipe, chainage, newline) ne doit plus
+    # pouvoir injecter du shell dans la ligne de commande resolue. On
+    # utilise la liste du nouveau defaut (avec ';' et '\n').
+    def test_forged_output_shell_injection_blocked(self):
+        self.conf.illegal_macro_output_chars = '`~\\$&|\'"<>;\n'
+        mr = self.get_mr()
+        (svc, hst) = self.get_hst_svc()
+        data = svc.get_data_for_checks()
+
+        forged_outputs = [
+            "x'; touch /tmp/shinken-pwn-macro; #'",  # breakout de quote + ;
+            'x`touch /tmp/shinken-pwn-macro`',        # backticks
+            'x$(touch /tmp/shinken-pwn-macro)',       # substitution $()
+            'x|touch /tmp/shinken-pwn-macro',         # pipe
+            'x&&touch /tmp/shinken-pwn-macro',        # chainage
+            'x> /tmp/shinken-pwn-macro',              # redirection
+            'x\ntouch /tmp/shinken-pwn-macro',        # newline
+        ]
+        # Aucun de ces caracteres ne doit survivre a la substitution:
+        # sans separateur de commande ni substitution, le texte injecte
+        # devient des arguments inertes du plugin.
+        dangerous = (';', '`', '$', '|', '&', '<', '>', '\n', "'", '"', '\\')
+        for output in forged_outputs:
+            svc.output = output
+            svc.long_output = output
+            hst.output = output
+            hst.long_output = output
+            for macro in ('$SERVICEOUTPUT$', '$LONGSERVICEOUTPUT$',
+                          '$HOSTOUTPUT$', '$LONGHOSTOUTPUT$'):
+                cc = CommandCall(self.conf.commands, "special_macro!" + macro)
+                com = mr.resolve_command(cc, data)
+                for d in dangerous:
+                    self.assertNotIn(d, com,
+                                     'caractere %r surviving in %r (output %r, macro %s)'
+                                     % (d, com, output, macro))
+
+    # Le defaut de illegal_macro_output_chars doit etre non vide et
+    # couvrir les vecteurs d'injection shell confirmes par l'audit.
+    def test_default_illegal_macro_output_chars_is_shell_safe(self):
+        from shinken.objects.config import Config
+        default = Config.properties['illegal_macro_output_chars'].default
+        self.assertNotEqual('', default)
+        for c in (';', '`', '$', '|', '&', '<', '>', '\n', "'", '"'):
+            self.assertIn(c, default)
+
     def test_env_macros(self):
         mr = self.get_mr()
         (svc, hst) = self.get_hst_svc()

@@ -172,13 +172,19 @@ Some macros are stripped of potentially dangerous shell metacharacters before be
   * :ref:`$HOSTOUTPUT$ <$HOSTOUTPUT$>`
   * :ref:`$LONGHOSTOUTPUT$ <$LONGHOSTOUTPUT$>`
   * :ref:`$HOSTPERFDATA$ <$HOSTPERFDATA$>`
+  * ``$LASTHOSTPERFDATA$``
   * :ref:`$HOSTACKAUTHOR$ <$HOSTACKAUTHOR$>`
   * :ref:`$HOSTACKCOMMENT$ <$HOSTACKCOMMENT$>`
   * :ref:`$SERVICEOUTPUT$ <$SERVICEOUTPUT$>`
   * :ref:`$LONGSERVICEOUTPUT$ <$LONGSERVICEOUTPUT$>`
   * :ref:`$SERVICEPERFDATA$ <$SERVICEPERFDATA$>`
+  * ``$LASTSERVICEPERFDATA$``
   * :ref:`$SERVICEACKAUTHOR$ <$SERVICEACKAUTHOR$>`
   * :ref:`$SERVICEACKCOMMENT$ <$SERVICEACKCOMMENT$>`
+
+Custom object macros ($_HOSTCUSTOMVAR$, $_SERVICECUSTOMVAR$, ...) are also
+stripped, because they can be changed at runtime by external commands
+(CHANGE_CUSTOM_HOST_VAR & friends).
 
 
 Macros as Environment Variables 

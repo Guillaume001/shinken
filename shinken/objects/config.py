@@ -492,7 +492,16 @@ class Config(Item):
                                       (Contact, None), (HostExtInfo, None)]),
 
         'illegal_macro_output_chars':
-            StringProp(default='',
+            # Shell-dangerous characters stripped from macro output before
+            # substitution into command lines. The default is deliberately
+            # NON empty: plugin output (and custom vars set at runtime by
+            # external commands) is potentially attacker-controlled, and a
+            # forged output containing ';', backticks, '$()', '|' or quotes
+            # used to be substituted raw into a command executed with
+            # shell=True (remote code execution). The list covers the shell
+            # metacharacters and the quote/backslash breakout chars; CR/LF
+            # are stripped because a command line is single-line.
+            StringProp(default='`~\\$&|\'"<>;\n',
                        class_inherit=[(Host, None), (Service, None), (Contact, None)]),
 
         'use_regexp_matching':

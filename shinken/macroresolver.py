@@ -42,6 +42,11 @@ class MacroResolver(Borg):
     """Please Add a Docstring to describe the class here"""
 
     my_type = 'macroresolver'
+    # Fallback when the resolver was never init()'ed with a conf (e.g.
+    # business rules expansion during config parsing): no stripping, which
+    # preserves the historical behavior of those paths. init() overrides
+    # this with the conf value (Borg shared state).
+    illegal_macro_output_chars = ''
     # Global macros
     macros = {
         'TOTALHOSTSUP':         '_get_total_hosts_up',
@@ -69,14 +74,26 @@ class MacroResolver(Borg):
         'EVENTSTARTTIME':       '_get_events_start_time',
     }
 
+    # Macros whose value comes from plugin output or from runtime external
+    # commands (ack author/comment, custom vars): they are potentially
+    # attacker-controlled, so they get stripped from illegal_macro_output_chars
+    # before being substituted into a command line.
     output_macros = [
         'HOSTOUTPUT',
+        'LONGHOSTOUTPUT',
         'HOSTPERFDATA',
+        'LASTHOSTPERFDATA',
         'HOSTACKAUTHOR',
+        'HOSTACKAUTHORNAME',
+        'HOSTACKAUTHORALIAS',
         'HOSTACKCOMMENT',
         'SERVICEOUTPUT',
+        'LONGSERVICEOUTPUT',
         'SERVICEPERFDATA',
+        'LASTSERVICEPERFDATA',
         'SERVICEACKAUTHOR',
+        'SERVICEACKAUTHORNAME',
+        'SERVICEACKAUTHORALIAS',
         'SERVICEACKCOMMENT'
     ]
 
@@ -244,6 +261,13 @@ class MacroResolver(Borg):
                                 # but also if it's currently active
                                 if '_' + macro_name in mm.customs and mm.is_active():
                                     macros[macro]['val'] = mm.customs['_' + macro_name]
+                    # Custom vars can be changed at runtime by external
+                    # commands (CHANGE_CUSTOM_HOST_VAR & friends), so they
+                    # are potentially attacker-controlled too: strip the
+                    # illegal characters like for output macros.
+                    if 'val' in macros[macro]:
+                        macros[macro]['val'] = \
+                            self._delete_unwanted_caracters(macros[macro]['val'])
                 if macros[macro]['type'] == 'ONDEMAND':
                     macros[macro]['val'] = self._resolve_ondemand(macro, data)
 

@@ -191,7 +191,7 @@ class TestConfig(PropertiesTester, ShinkenTest):
         ('date_format', None),
         ('use_timezone', ''),
         ('illegal_object_name_chars', '`~!$%^&*"|\'<>?,()='),
-        ('illegal_macro_output_chars', ''),
+        ('illegal_macro_output_chars', '`~\\$&|\'"<>;\n'),
         ('use_regexp_matching', False),
         ('use_true_regexp_matching', None),
         ('broker_module', ''),
