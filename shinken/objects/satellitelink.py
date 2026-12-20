@@ -398,7 +398,7 @@ class SatelliteLink(Item):
             #raw = zlib.decompress(content)
             commands = deserialize(content)
             # Protect against bad return
-            if not isinstance(tab, list):
+            if not isinstance(commands, list):
                 self.con = None
                 return []
             return commands
