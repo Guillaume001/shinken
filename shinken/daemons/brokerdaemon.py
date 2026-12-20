@@ -39,7 +39,7 @@ import io
 from shinken.satellite import BaseSatellite
 from shinken.property import PathProp, IntegerProp
 from shinken.util import sort_by_ids, get_memory, parse_memory_expr, free_memory
-from shinken.serializer import serialize, deserialize, SerializeError
+from shinken.serializer import serialize, deserialize, deserialize_flow, SerializeError
 from shinken.log import logger
 from shinken.stats import statsmgr
 from shinken.external_command import ExternalCommand
@@ -364,10 +364,10 @@ class Broker(BaseSatellite):
                         {'bname': self.name, 'broks_batch': self.broks_batch},
                         wait='long')
                     try:
-                        # G2 step 3 audit mode: inventory the classes
-                        # this flow really carries (logged, not blocked).
-                        broks = deserialize(payload, audit_flow='get_broks')
-                    except (TypeError, SerializeError) as exp:
+                        # G2 step 3 phase 2: minimal per-flow whitelist
+                        # (inventory-based) + audit reporting.
+                        broks = deserialize_flow(payload, 'get_broks')
+                    except (TypeError, ValueError, SerializeError) as exp:
                         logger.error('Cannot load broks data from %s : %s',
                                      links[sched_id]['name'], exp)
                         links[sched_id]['con'] = None

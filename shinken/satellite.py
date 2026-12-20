@@ -61,7 +61,7 @@ from shinken.load import Load
 from shinken.daemon import Daemon, Interface
 from shinken.log import logger
 from shinken.util import get_memory, parse_memory_expr, free_memory
-from shinken.serializer import serialize, deserialize, SerializeError
+from shinken.serializer import serialize, deserialize, deserialize_flow, SerializeError
 from shinken.stats import statsmgr
 from shinken.action import has_shell_chaining
 from bottle import abort, request as bottle_request
@@ -829,9 +829,11 @@ class Satellite(BaseSatellite):
                     if slots is not None:
                         args['max_actions'] = slots
                     raw = con.get('get_checks', args, wait='long')
-                    # G2 step 3 audit mode: inventory the classes this
-                    # flow really carries (logged, not blocked yet).
-                    actions = deserialize(raw, audit_flow='get_checks')
+                    # G2 step 3 phase 2: minimal per-flow whitelist
+                    # (action shells only) + audit reporting. A blocked
+                    # class raises ValueError -- caught below like a
+                    # connection problem (drop and reconnect).
+                    actions = deserialize_flow(raw, 'get_checks')
                     logger.debug("Ask actions to %d, got %d", sched_id, len(actions))
                     # We 'tag' them with sched_id and put into queue for workers
                     # REF: doc/shinken-action-queues.png (2)
@@ -841,7 +843,10 @@ class Satellite(BaseSatellite):
                     self.pynag_con_init(sched_id)
             # Ok, con is unknown, so we create it
             # Or maybe is the connection lost, we recreate it
-            except (HTTPException, KeyError) as exp:
+            except (HTTPException, KeyError, ValueError, SerializeError) as exp:
+                # ValueError/SerializeError: a class outside the get_checks
+                # whitelist (G2 step 3) or a corrupted payload -- drop the
+                # connection like a network problem.
                 logger.debug('get_new_actions exception:: %s,%s ', type(exp), exp)
                 self.pynag_con_init(sched_id)
             # scheduler must not be initialized

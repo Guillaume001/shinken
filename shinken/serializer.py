@@ -84,6 +84,53 @@ class SerializeError(Exception):
     pass
 
 
+# G2 step 3 (phase 2): minimal per-flow deserialization whitelists,
+# based on the REAL inventory collected in audit mode (phase 1) on a
+# live container stack:
+# - get_checks (satellite pulls action shells from its scheduler):
+#   inventory saw shinken.check/Check; the scheduler endpoint
+#   (get_to_run_checks) also returns copy_shell() of Notification and
+#   EventHandler objects when do_actions is set (reactionners), so all
+#   three action shell classes are allowed.
+# - get_returns (scheduler pulls executed shells from PASSIVE
+#   satellites): same action shell classes (the executed
+#   Check/EventHandler/Notification objects come back).
+# - get_broks (broker pulls broks from schedulers): inventory saw
+#   builtins/object, shinken.brok/Brok and the initial-configuration
+#   brok payload classes (commandcall, dateranges, escalation,
+#   notificationway, timeperiod).
+# Any class outside these sets is REFUSED (ValueError) unless the
+# SHINKEN_DESERIALIZE_AUDIT_ONLY=1 escape hatch is set, in which case
+# it is logged (WARNING) and allowed -- so a too-strict whitelist is
+# detected without breaking the flow.
+ACTION_SHELL_CLASSES = frozenset([
+    ('shinken.check', 'Check'),
+    ('shinken.eventhandler', 'EventHandler'),
+    ('shinken.notification', 'Notification'),
+])
+
+GET_CHECKS_CLASSES = ACTION_SHELL_CLASSES
+GET_RETURNS_CLASSES = ACTION_SHELL_CLASSES
+GET_BROKS_CLASSES = frozenset([
+    ('builtins', 'object'),
+    ('shinken.brok', 'Brok'),
+    ('shinken.commandcall', 'CommandCall'),
+    ('shinken.daterange', 'MonthDateDaterange'),
+    ('shinken.daterange', 'MonthWeekDayDaterange'),
+    ('shinken.daterange', 'StandardDaterange'),
+    ('shinken.daterange', 'Timerange'),
+    ('shinken.objects.escalation', 'Escalation'),
+    ('shinken.objects.notificationway', 'NotificationWay'),
+    ('shinken.objects.timeperiod', 'Timeperiod'),
+])
+
+FLOW_CLASS_SETS = {
+    'get_checks': GET_CHECKS_CLASSES,
+    'get_returns': GET_RETURNS_CLASSES,
+    'get_broks': GET_BROKS_CLASSES,
+}
+
+
 def serialize(obj):
     """
     Serializes an object to be sent through an HTTP request, for instance
@@ -133,3 +180,15 @@ def deserialize(payload, allowed_classes=None, audit_flow=None):
     if audit_flow:
         _audit_report(audit_flow, audit)
     return obj
+
+
+def deserialize_flow(payload, flow):
+    """Deserialize the payload of a known client flow with its minimal
+    per-flow whitelist (G2 step 3 phase 2) and audit reporting.
+
+    Flows without a registered class set keep the full PICKLE_SAFE
+    whitelist (allowed_classes=None).
+    """
+    return deserialize(payload,
+                       allowed_classes=FLOW_CLASS_SETS.get(flow),
+                       audit_flow=flow)

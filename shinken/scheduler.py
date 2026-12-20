@@ -46,7 +46,7 @@ from shinken.comment import Comment
 from shinken.acknowledge import Acknowledge
 from shinken.log import logger
 from shinken.util import nighty_five_percent, get_memory
-from shinken.serializer import deserialize
+from shinken.serializer import deserialize, deserialize_flow, SerializeError
 from shinken.load import Load
 from shinken.http_client import HTTPClient, HTTPException
 from shinken.stats import statsmgr
@@ -976,9 +976,9 @@ class Scheduler(object):
                     # Before ask a call that can be long, do a simple ping to be sure it is alive
                     con.get('ping')
                     payload = con.get('get_returns', {'sched_id': self.instance_id}, wait='long')
-                    # G2 step 3 audit mode: inventory the classes this
-                    # flow really carries (logged, not blocked yet).
-                    results = deserialize(payload, audit_flow='get_returns')
+                    # G2 step 3 phase 2: minimal per-flow whitelist
+                    # (action shells only) + audit reporting.
+                    results = deserialize_flow(payload, 'get_returns')
                     nb_received = len(results)
                     self.nb_check_received += nb_received
                     logger.debug("Received %d passive results", nb_received)
@@ -986,7 +986,10 @@ class Scheduler(object):
                         result.set_type_passive()
                     with self.waiting_results_lock:
                         self.waiting_results.extend(results)
-                except HTTPException as exp:
+                except (HTTPException, ValueError, SerializeError) as exp:
+                    # ValueError/SerializeError: a class outside the
+                    # get_returns whitelist (G2 step 3) or a corrupted
+                    # payload -- drop the connection.
                     logger.warning(
                         "Connection problem to the %s %s: %s",
                         type, p['name'], exp
