@@ -288,9 +288,15 @@ class BaseModule(object):
         """module "main" method. Only used by external modules."""
         self.set_proctitle(self.name)
 
-        # TODO: fix this hack:
+        # We are in a forked child (multiprocessing 'fork' start method): the
+        # parent's HTTP server threads do not exist here. A full shutdown()
+        # would block forever (cheroot's ConnectionManager.stop() busy-waits
+        # on self._serving, only cleared by the vanished http thread), so the
+        # external module would hang before reaching main(). Just close the
+        # listening sockets inherited from the parent -- this has no effect
+        # on the parent (its fd table was copied at fork).
         if shinken.http_daemon.daemon_inst:
-            shinken.http_daemon.daemon_inst.shutdown()
+            shinken.http_daemon.daemon_inst.close_sockets()
 
         self.set_signal_handler()
         logger.info("[%s[%d]]: Now running..", self.name, os.getpid())
