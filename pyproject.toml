@@ -47,6 +47,12 @@ dependencies = [
     "cheroot>=10",
     "requests>=2.31",
     "bottle>=0.13",
+    # Light (one C extension, zero transitive deps) regex engine with a
+    # per-call evaluation timeout: used by mod-livestatus to bound the
+    # cost of client-controlled regex filters (ReDoS evaluation budget,
+    # residual of the "livestatus-filter-regex-redos" finding). The
+    # module falls back to "re" with a warning when it is absent.
+    "regex>=2024.0",
     # jaraco-text is capped for two reasons:
     # - >=4.2 adds an unconditional typer-slim dependency, pulling the
     #   whole typer -> pydantic -> rich -> pygments chain (~12 packages)
