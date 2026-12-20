@@ -98,6 +98,11 @@ class Dispatcher(object):
         # Some flag about dispatch need or not
         self.dispatch_ok = False
         self.first_dispatch_done = False
+        # Throttle the "Missing satellite" warning: log only on state
+        # transition (per (kind, cfg_id) couple), reset when the satellite
+        # is present again. Business logic is unchanged, only the log
+        # frequency is reduced.
+        self._missing_logged = {}
         # Backoff for re-dispatch: while dispatch is degraded (satellites
         # unreachable, e.g. they have not opened their ports yet at startup),
         # avoid re-dispatching in a tight loop that floods the logs without
@@ -210,7 +215,11 @@ class Dispatcher(object):
                         # We must have the good number of satellite or we are not happy
                         # So we are sure to raise a dispatch every loop a satellite is missing
                         if (len(r.to_satellites_managed_by[kind][cfg_id]) < r.get_nb_of_must_have_satellites(kind)):
-                            logger.warning("Missing satellite %s for configuration %d:" % (kind, cfg_id))
+                            # Only log on transition: avoid flooding the log
+                            # at each tick while the satellite is missing
+                            if not self._missing_logged.get((kind, cfg_id)):
+                                logger.warning("Missing satellite %s for configuration %d:" % (kind, cfg_id))
+                                self._missing_logged[(kind, cfg_id)] = True
 
                             # TODO: less violent! Must only resent to who need?
                             # must be caught by satellite who sees that
@@ -218,6 +227,10 @@ class Dispatcher(object):
                             self.dispatch_ok = False  # so we will redispatch all
                             r.to_satellites_need_dispatch[kind][cfg_id] = True
                             r.to_satellites_managed_by[kind][cfg_id] = []
+                        else:
+                            # Enough satellites again: reset the throttle so a
+                            # future missing satellite is logged once more
+                            self._missing_logged.pop((kind, cfg_id), None)
                         for satellite in r.to_satellites_managed_by[kind][cfg_id]:
                             # Maybe the sat was marked as not alive, but still in
                             # to_satellites_managed_by. That means that a new dispatch
