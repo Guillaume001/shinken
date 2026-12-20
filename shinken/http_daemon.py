@@ -53,19 +53,17 @@ except ImportError:
 
 try:
     from cheroot.wsgi import Server as CherryPyWSGIServer
-    if SSL is not None:
-        from cheroot.ssl.pyopenssl import pyOpenSSLAdapter as SSLAdapter
 except ImportError:
+    CherryPyWSGIServer = None
+
+# SSL adapter for the cheroot backend (pyOpenSSL based). Kept optional:
+# without it the backend still works through server.ssl_certificate /
+# server.ssl_private_key.
+if CherryPyWSGIServer is not None and SSL is not None:
     try:
-        from cherrypy.wsgiserver import CherryPyWSGIServer
-        if SSL is not None:
-            # A bug in CherryPy prevents from using pyOpenSSLAdapter
-            # with python3: https://github.com/cherrypy/cherrypy/issues/1399
-            # This has been fixed in cherrypy >= 9.0.0
-            # If performance is an issue, please consider upgrading cherrypy
-            from cherrypy.wsgiserver.ssl_builtin import BuiltinSSLAdapter as SSLAdapter
+        from cheroot.ssl.pyopenssl import pyOpenSSLAdapter as SSLAdapter
     except ImportError:
-        CherryPyWSGIServer = None
+        SSLAdapter = None
 
 if CherryPyWSGIServer and SSLAdapter:
     # Create 'safe' SSL adapter by disabling SSLv2/SSLv3 connections
@@ -102,7 +100,10 @@ class PortNotFree(Exception):
     pass
 
 
-# CherryPy is allowing us to have a HTTP 1.1 server, and so have a KeepAlive
+# The cheroot backend provides a HTTP 1.1 server, and so has KeepAlive.
+# Historical note: the class names and the "cherrypy" http_backend config
+# value are kept for configuration compatibility, but the server is
+# cheroot.wsgi.Server (CherryPy itself is no longer a dependency).
 class CherryPyServer(bottle.ServerAdapter):
 
     run_callback = None
@@ -115,7 +116,7 @@ class CherryPyServer(bottle.ServerAdapter):
             numthreads=daemon_thread_pool_size,
             shutdown_timeout=1
         )
-        logger.info('Initializing a CherryPy backend with %d threads', daemon_thread_pool_size)
+        logger.info('Initializing a cheroot backend with %d threads', daemon_thread_pool_size)
         use_ssl = self.options['use_ssl']
         ca_cert = self.options['ca_cert']
         ssl_cert = self.options['ssl_cert']
@@ -179,7 +180,7 @@ class CherryPyBackend(object):
             logger.warning('Cannot close the CherryPy backend socket : %s', exp)
 
 
-    # We stop our processing, but also try to hard close our socket as cherrypy is not doing it...
+    # We stop our processing, but also try to hard close our socket as cheroot is not doing it...
     def stop(self):
         # TODO: find why, but in ssl mode the stop() is locking, so bailout before
         if self.use_ssl:
@@ -419,7 +420,7 @@ class HTTPDaemon(object):
                 daemon_thread_pool_size
             )
         else:
-            logger.warning('Loading the old WSGI Backend. CherryPy >= 3 is recommanded instead')
+            logger.warning('Loading the old WSGI Backend. cheroot is recommended instead')
             self.srv = WSGIREFBackend(
                 host,
                 port,

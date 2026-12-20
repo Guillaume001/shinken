@@ -44,7 +44,7 @@ classifiers = [
 # Minimum versions are the ones this codebase is validated against.
 # Exact versions + hashes are pinned in uv.lock.
 dependencies = [
-    "CherryPy>=18",
+    "cheroot>=10",
     "pycurl>=7.45",
     "bottle>=0.13",
     # jaraco-text is capped for two reasons:
