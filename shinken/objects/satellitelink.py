@@ -189,12 +189,15 @@ class SatelliteLink(Item):
 
     # Update satellite info each self.check_interval seconds
     # so we smooth arbiter actions for just useful actions
-    # and not cry for a little timeout
+    # and not cry for a little timeout.
+    # Only smooth satellites that are already reachable: an unreachable
+    # one is re-tested at each tick so we detect its comeback in a few
+    # seconds instead of waiting a full check_interval.
     def update_infos(self):
         # First look if it's not too early to ping
         now = time.time()
         since_last_check = now - self.last_check
-        if since_last_check < self.check_interval:
+        if self.reachable and since_last_check < self.check_interval:
             return
 
         self.last_check = now
