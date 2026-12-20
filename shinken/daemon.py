@@ -590,7 +590,13 @@ class Daemon(object):
             return
 
         try:
-            pid = int(self.fpid.readline().strip(' \r\n'))
+            pid_str = self.fpid.readline().strip(' \r\n')
+            if not pid_str:
+                # Fresh or empty pidfile: no previous instance to check.
+                # (a just-created pidfile is empty; int('') would raise and
+                # wrongly log a "stale pidfile" on every first start.)
+                return
+            pid = int(pid_str)
         except Exception as err:
             logger.info("Stale pidfile exists at %s (%s). Reusing it.",
                         err, self.pidfile)
