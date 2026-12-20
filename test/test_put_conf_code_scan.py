@@ -37,6 +37,9 @@ from shinken.http_client import HTTPClient, HTTPException
 from shinken.serializer import serialize, deserialize
 from shinken.objects.trigger import Trigger
 from shinken.objects.command import Command
+from shinken.check import Check
+from shinken.eventhandler import EventHandler
+from shinken.notification import Notification
 
 TOKEN = 'put-conf-scan-test-token-0123456789abcdef'
 
@@ -59,6 +62,18 @@ def make_bytes_trigger(name='evilbytes', code_src=b'open("/tmp/pwn", "w")'):
     return t
 
 
+def make_action_shell(command, cls=Check):
+    """Action shell like the scheduler's copy_shell() produces: only
+    primitives + the resolved 'command' string (audit G1 shape)."""
+    if cls is Check:
+        a = Check('', '', '', '', '', id=1)
+    else:
+        a = cls.__new__(cls)
+    a.command = command
+    a.status = 'scheduled'
+    return a
+
+
 def make_command(name='check_ping', line='/usr/lib64/nagios/plugins/check_ping -H $HOSTADDRESS$'):
     return Command({'command_name': name, 'command_line': line})
 
@@ -74,11 +89,14 @@ class FakeConfig(object):
 class TestScanExecutableContent(unittest.TestCase):
 
     def test_clean_payload(self):
-        self.assertEqual({'triggers': [], 'commands': 0},
+        self.assertEqual({'triggers': [], 'commands': 0, 'actions': 0,
+                          'suspicious_actions': []},
                          scan_executable_content({'magic': 42}))
-        self.assertEqual({'triggers': [], 'commands': 0},
+        self.assertEqual({'triggers': [], 'commands': 0, 'actions': 0,
+                          'suspicious_actions': []},
                          scan_executable_content(None))
-        self.assertEqual({'triggers': [], 'commands': 0},
+        self.assertEqual({'triggers': [], 'commands': 0, 'actions': 0,
+                          'suspicious_actions': []},
                          scan_executable_content('just a string'))
 
     def test_trigger_with_code_src_detected(self):
@@ -123,6 +141,57 @@ class TestScanExecutableContent(unittest.TestCase):
         findings = scan_executable_content(package)
         self.assertEqual(['evilbytes'], findings['triggers'])
 
+    # ---- audit G1: Action objects (Check/EventHandler/Notification) ----
+
+    def test_forged_action_command_with_chaining_is_suspicious(self):
+        # A forged action whose command chains shell commands is
+        # executed through Popen(shell=True) by the satellite worker:
+        # it must be reported as suspicious (audit G1).
+        findings = scan_executable_content(
+            make_action_shell('touch /tmp/pwn; #'))
+        self.assertEqual(1, findings['actions'])
+        self.assertEqual(1, len(findings['suspicious_actions']))
+        self.assertIn('touch /tmp/pwn', findings['suspicious_actions'][0])
+
+    def test_legitimate_action_command_is_counted_not_suspicious(self):
+        # A legitimate plugin invocation (macros, args) is counted but
+        # NOT suspicious: no log flood on every passive-satellite push.
+        findings = scan_executable_content(make_action_shell(
+            '/usr/lib64/nagios/plugins/check_ping -H $HOSTADDRESS$ '
+            '-w 100,20% -c 200,60%'))
+        self.assertEqual(1, findings['actions'])
+        self.assertEqual([], findings['suspicious_actions'])
+
+    def test_action_chaining_patterns_detected(self):
+        for command in ('/bin/true `id`', '/bin/true $(id)',
+                        '/bin/true && id', '/bin/true || id',
+                        '/bin/true; id'):
+            findings = scan_executable_content(make_action_shell(command))
+            self.assertEqual(1, len(findings['suspicious_actions']),
+                             'pattern not detected in %r' % command)
+
+    def test_eventhandler_and_notification_scanned(self):
+        for cls in (EventHandler, Notification):
+            findings = scan_executable_content(
+                make_action_shell('touch /tmp/pwn; #', cls=cls))
+            self.assertEqual(1, findings['actions'])
+            self.assertEqual(1, len(findings['suspicious_actions']))
+
+    def test_action_without_command_not_counted(self):
+        a = make_action_shell('')
+        findings = scan_executable_content(a)
+        self.assertEqual(0, findings['actions'])
+        self.assertEqual([], findings['suspicious_actions'])
+
+    def test_actions_in_push_actions_payload_shape(self):
+        # Real push_actions payload: {'actions': [shells], 'sched_id': N}
+        payload = {'actions': [make_action_shell('/bin/true'),
+                               make_action_shell('touch /tmp/pwn; #')],
+                   'sched_id': 1}
+        findings = scan_executable_content(payload)
+        self.assertEqual(2, findings['actions'])
+        self.assertEqual(1, len(findings['suspicious_actions']))
+
     def test_command_counted_but_not_a_trigger(self):
         findings = scan_executable_content(make_command())
         self.assertEqual([], findings['triggers'])
@@ -165,6 +234,7 @@ class DummyInterface(object):
 
     def __init__(self):
         self.new_conf = None
+        self.pushed_actions = None
 
     def ping(self):
         return 'pong'
@@ -173,6 +243,15 @@ class DummyInterface(object):
     def put_conf(self, conf):
         self.new_conf = conf
     put_conf.method = 'PUT'
+
+    def push_actions(self, params):
+        # NOTE: the HTTP layer invokes PUT callbacks as callback(params)
+        # with a single positional argument (http_daemon.py f_wrapper).
+        # The production ISchedulers.push_actions(self, actions, sched_id)
+        # signature does not match that convention (pre-existing issue,
+        # see audit G1 notes); this dummy follows the actual invocation.
+        self.pushed_actions = params
+    push_actions.method = 'PUT'
 
 
 def free_port():
@@ -310,6 +389,63 @@ class TestPutConfScanIntegration(unittest.TestCase):
             self.assertTrue(warnings,
                             'expected a WARNING log about executable content')
             self.assertIn('evilbytes', warnings[0].getMessage())
+        finally:
+            self.stop_log_capture()
+
+    # ---- audit G1: push_actions endpoint ----
+
+    def test_push_actions_with_forged_command_triggers_warning(self):
+        # A forged action command with shell chaining pushed to a
+        # satellite must trigger the WARNING (detection), and the
+        # callback still runs (actions are never refused).
+        self.start_server(refuse_code_triggers=False)
+        try:
+            client = self.client()
+            payload = {'actions': [make_action_shell('touch /tmp/pwn; #')],
+                       'sched_id': 1}
+            client.put('push_actions', serialize(payload))
+            self.assertIsNotNone(self.interface.pushed_actions,
+                                 'the callback must still run')
+            warnings = [r for r in self.log_records
+                        if r.levelname == 'WARNING'
+                        and 'executable content' in r.getMessage()]
+            self.assertTrue(warnings,
+                            'expected a WARNING about the forged action')
+            self.assertIn('touch /tmp/pwn', warnings[0].getMessage())
+            self.assertIn('/push_actions', warnings[0].getMessage())
+        finally:
+            self.stop_log_capture()
+
+    def test_push_actions_legitimate_passes_without_warning(self):
+        # A legitimate action dispatch (plugin invocation, no chaining)
+        # must NOT flood the logs with warnings.
+        self.start_server(refuse_code_triggers=False)
+        try:
+            client = self.client()
+            payload = {'actions': [make_action_shell(
+                '/usr/lib64/nagios/plugins/check_ping -H $HOSTADDRESS$')],
+                'sched_id': 1}
+            client.put('push_actions', serialize(payload))
+            self.assertIsNotNone(self.interface.pushed_actions)
+            warnings = [r for r in self.log_records
+                        if r.levelname == 'WARNING'
+                        and 'executable content' in r.getMessage()]
+            self.assertEqual([], warnings,
+                             'legitimate push_actions must not warn')
+        finally:
+            self.stop_log_capture()
+
+    def test_push_actions_never_refused_even_with_flag_on(self):
+        # Actions are never refused (every legitimate dispatch carries
+        # commands) -- even a suspicious one only warns.
+        self.start_server(refuse_code_triggers=True)
+        try:
+            client = self.client()
+            payload = {'actions': [make_action_shell('touch /tmp/pwn; #')],
+                       'sched_id': 1}
+            client.put('push_actions', serialize(payload))
+            self.assertIsNotNone(self.interface.pushed_actions,
+                                 'actions must never be refused')
         finally:
             self.stop_log_capture()
 

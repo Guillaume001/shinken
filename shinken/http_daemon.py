@@ -413,20 +413,31 @@ def scan_executable_content(payload, _depth=0):
     - dict conf_packages (scheduler dispatch): values are scanned
       recursively, including the nested serialized 'conf' bytes;
     - plain Trigger/Command objects (duck-typed on my_type to avoid
-      importing the objects package here).
+      importing the objects package here);
+    - Action objects (Check/EventHandler/Notification shells pushed to
+      passive satellites via push_actions, audit finding G1): their
+      'command' attribute is counted, and commands carrying shell
+      chaining/substitution patterns (';', backticks, '$( ', '&&', '||')
+      are reported as suspicious -- a forged action command is executed
+      through Popen(shell=...) by the satellite worker.
 
     Returns {'triggers': [trigger names with code_src],
-             'commands': <number of commands with command_line>}.
-    Command objects are counted but never refused: every legitimate
-    configuration carries check commands.
+             'commands': <number of commands with command_line>,
+             'actions': <number of action objects with a command>,
+             'suspicious_actions': [<sample of chaining commands>]}
+    Command and Action objects are counted but never refused: every
+    legitimate configuration and dispatch carries commands.
     """
-    result = {'triggers': [], 'commands': 0}
+    result = {'triggers': [], 'commands': 0, 'actions': 0,
+              'suspicious_actions': []}
     if _depth > 6:
         return result
 
     def merge(sub):
         result['triggers'].extend(sub['triggers'])
         result['commands'] += sub['commands']
+        result['actions'] += sub['actions']
+        result['suspicious_actions'].extend(sub['suspicious_actions'])
 
     # Nested serialized configuration (scheduler conf_package 'conf'
     # value is serialize(Config) bytes): deserialize with the full
@@ -466,6 +477,22 @@ def scan_executable_content(payload, _depth=0):
         if getattr(payload, 'command_line', ''):
             result['commands'] += 1
         return result
+    if my_type in ('check', 'eventhandler', 'notification'):
+        # Action shells pushed to passive satellites (audit G1): the
+        # 'command' attribute is executed through Popen(shell=...) by
+        # the satellite worker. Count every action, and report the ones
+        # whose command carries shell chaining / substitution patterns
+        # (';', backticks, '$(', '&&', '||') -- a legitimate plugin
+        # invocation does not chain commands, a forged one does.
+        command = getattr(payload, 'command', '') or ''
+        if isinstance(command, (str, bytes, bytearray)) and command.strip():
+            result['actions'] += 1
+            if isinstance(command, (bytes, bytearray)):
+                command = bytes(command).decode('utf-8', 'replace')
+            if any(pattern in command
+                   for pattern in (';', '`', '$(', '&&', '||')):
+                result['suspicious_actions'].append(command[:120])
+        return result
 
     # Config-like containers: scan their triggers/commands collections.
     for coll_name in ('triggers', 'commands'):
@@ -487,6 +514,12 @@ class HTTPDaemon(object):
     # sensitive data and are needed for connection diagnostics.
     # Everything else requires a valid X-Shinken-Token header.
     AUTH_EXEMPT_ENDPOINTS = frozenset(['ping', 'get_running_id'])
+
+    # PUT endpoints whose authenticated payload is scanned for executable
+    # content before the callback runs (audit G1: push_actions carries
+    # Action shells whose 'command' is executed through Popen by the
+    # satellite worker -- it must be audited like put_conf).
+    SCANNED_PUT_ENDPOINTS = frozenset(['put_conf', 'push_actions'])
 
     def __init__(self, host, port, http_backend, use_ssl, ca_cert,
                  ssl_key, ssl_cert, hard_ssl_name_check,
@@ -642,32 +675,41 @@ class HTTPDaemon(object):
             abort(400, 'Unmanaged HTTP method: %s' % method)
 
     def _scan_put_conf_payload(self, cbname, params):
-        """Defense-in-depth scan of an AUTHENTICATED put_conf payload
+        """Defense-in-depth scan of an AUTHENTICATED PUT payload
         (stolen-token hardening, residual of the
-        "shinken-http-unauth-put-conf-rce" finding).
+        "shinken-http-unauth-put-conf-rce" finding, extended to pushed
+        actions -- audit finding G1).
 
-        - Always logs a WARNING when the received configuration carries
-          executable content (Trigger code_src, Command command_line),
-          with the client address: detection capability for a stolen
-          token pushing code.
+        - Always logs a WARNING when the received payload carries
+          executable content (Trigger code_src, Command command_line,
+          or Action commands with shell chaining patterns), with the
+          client address: detection capability for a stolen token
+          pushing code. Legitimate action dispatches (plugin
+          invocations without chaining) are counted but NOT logged, to
+          avoid flooding the logs on every passive-satellite push.
         - When put_conf_refuse_code_triggers is enabled (opt-in, ini
           property), a payload carrying Trigger objects with a
           non-empty code_src is REFUSED (403) before the callback.
-          Command objects are never refused: every legitimate
-          configuration carries check commands, so refusing them would
-          break the arbiter -> satellite dispatch.
+          Command and Action objects are never refused: every
+          legitimate configuration and dispatch carries commands, so
+          refusing them would break the arbiter -> satellite dispatch.
         """
         findings = scan_executable_content(params)
-        if findings['triggers'] or findings['commands']:
+        if findings['triggers'] or findings['commands'] \
+                or findings['suspicious_actions']:
             logger.warning(
-                "HTTP: /%s received a configuration with executable content "
+                "HTTP: /%s received a payload with executable content "
                 "from %s: %d trigger(s) with code_src [%s], %d command(s) "
-                "with command_line. If this dispatch is unexpected, the "
+                "with command_line, %d action(s) with command (%d "
+                "suspicious: %s). If this dispatch is unexpected, the "
                 "inter-daemon token may be compromised.",
                 cbname, bottle.request.remote_addr,
                 len(findings['triggers']),
                 ', '.join(findings['triggers'][:10]) or '-',
-                findings['commands'])
+                findings['commands'],
+                findings['actions'],
+                len(findings['suspicious_actions']),
+                '; '.join(findings['suspicious_actions'][:5]) or '-')
         if findings['triggers'] and self.put_conf_refuse_code_triggers:
             logger.critical(
                 "HTTP: /%s REFUSED from %s: configuration carries Trigger "
@@ -748,11 +790,11 @@ class HTTPDaemon(object):
                             allow_code_classes=(token_ok and cbname == 'put_conf')
                         )
 
-                        # Defense-in-depth on authenticated put_conf:
-                        # scan the deserialized payload for executable
-                        # content (alert always, optional refuse of
-                        # Trigger code_src) BEFORE the callback runs.
-                        if cbname == 'put_conf' and token_ok and method == 'put':
+                        # Defense-in-depth on authenticated PUT endpoints carrying
+                        # executable content (put_conf, push_actions -- audit G1):
+                        # scan the deserialized payload BEFORE the callback runs.
+                        if cbname in self.SCANNED_PUT_ENDPOINTS and token_ok \
+                                and method == 'put':
                             self._scan_put_conf_payload(cbname, params)
 
                         t1 = time.time()
