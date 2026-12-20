@@ -81,11 +81,12 @@ select_keygen() {
             # Opt-in only: not recognized by older OpenSSL/clients.
             if openssl list -signature-algorithms 2>/dev/null | grep -qi 'ML-DSA-65'; then
                 echo "ml-dsa-65"
-            else
-                log "GEN_CERTS_ALGO=pqc requested but ML-DSA-65 is not supported by $(openssl version 2>/dev/null); falling back to EC"
-                echo "ec"
+                return
             fi
-            return
+            log "GEN_CERTS_ALGO=pqc requested but ML-DSA-65 is not supported by $(openssl version 2>/dev/null); falling back to EC"
+            # Fall through to the shared EC curve selection below: a bare
+            # "-newkey ec" without -pkeyopt fails on OpenSSL 3.0 (no default
+            # curve), which used to silently degrade the fallback to RSA.
             ;;
         ec|auto)
             ;;
