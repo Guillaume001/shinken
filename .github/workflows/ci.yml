@@ -109,6 +109,19 @@ jobs:
           rpmbuild -bb --define "_topdir $PWD/.rpmbuild" packaging/rpm/shinken.spec
           mkdir -p packages && cp .rpmbuild/RPMS/*/*.rpm packages/
 
+      - name: Enable EPEL and CRB/PowerTools (nagios-plugins-all comes from EPEL)
+        # nagios-plugins-all (Required by shinken-poller) is an EPEL
+        # metapackage and some of its dependencies live in CRB (el9/el10)
+        # or PowerTools (el8). dnf-plugins-core is installed because
+        # config-manager depends on it on the minimal images.
+        run: |
+          dnf install -y epel-release dnf-plugins-core
+          if [ "${{ matrix.target }}" = "el8" ]; then
+            dnf config-manager --set-enabled powertools
+          else
+            dnf config-manager --set-enabled crb
+          fi
+
       - name: Install smoke test on the target distribution
         run: |
           dnf install -y packages/*.rpm
