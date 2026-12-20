@@ -47,7 +47,7 @@ Description: Shinken broker daemon (monitoring data and modules)
 
 Package: shinken-poller
 Architecture: all
-Depends: ${misc:Depends}, shinken (= ${binary:Version}), systemd
+Depends: ${misc:Depends}, shinken (= ${binary:Version}), systemd, monitoring-plugins
 Description: Shinken poller daemon (executes the check plugins)
  The Shinken poller executes the monitoring plugins (the checks)
  ordered by the schedulers and returns the results.

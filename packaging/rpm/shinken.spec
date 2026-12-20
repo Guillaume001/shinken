@@ -226,6 +226,12 @@ manages the output modules (logs, status databases, frontends...).
 Summary:        Shinken poller daemon (executes the check plugins)
 Requires:       %{name} = %{version}-%{release}
 Requires:       systemd
+# The poller executes the check plugins: pull the nagios plugins in.
+# nagios-plugins-all is a metapackage from EPEL pulling every check
+# plugin (each check is its own sub-package on EL). Installing it
+# requires the EPEL *and* CRB repos enabled (some plugin deps come
+# from CRB).
+Requires:       nagios-plugins-all
 %{?systemd_requires}
 
 %description poller
