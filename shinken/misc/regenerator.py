@@ -704,7 +704,11 @@ class Regenerator(object):
     def manage_initial_contactgroup_status_brok(self, b):
         data = b.data
         cgname = data['contactgroup_name']
-        inst_id = data['instance_id']
+        # 'instance_id' is tagged on the brok itself (b.instance_id) by the
+        # scheduler/broker when the brok is emitted. It is not guaranteed to
+        # be inside data: the old Brok.prepare() that injected it into data
+        # is disabled. Fall back on the brok attribute, then on 0.
+        inst_id = data.get('instance_id', getattr(b, 'instance_id', 0))
 
         # Try to get the inp progress Contactgroups
         try:
