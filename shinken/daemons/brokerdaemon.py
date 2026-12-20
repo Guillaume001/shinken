@@ -364,7 +364,9 @@ class Broker(BaseSatellite):
                         {'bname': self.name, 'broks_batch': self.broks_batch},
                         wait='long')
                     try:
-                        broks = deserialize(payload)
+                        # G2 step 3 audit mode: inventory the classes
+                        # this flow really carries (logged, not blocked).
+                        broks = deserialize(payload, audit_flow='get_broks')
                     except (TypeError, SerializeError) as exp:
                         logger.error('Cannot load broks data from %s : %s',
                                      links[sched_id]['name'], exp)

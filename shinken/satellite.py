@@ -829,7 +829,9 @@ class Satellite(BaseSatellite):
                     if slots is not None:
                         args['max_actions'] = slots
                     raw = con.get('get_checks', args, wait='long')
-                    actions = deserialize(raw)
+                    # G2 step 3 audit mode: inventory the classes this
+                    # flow really carries (logged, not blocked yet).
+                    actions = deserialize(raw, audit_flow='get_checks')
                     logger.debug("Ask actions to %d, got %d", sched_id, len(actions))
                     # We 'tag' them with sched_id and put into queue for workers
                     # REF: doc/shinken-action-queues.png (2)

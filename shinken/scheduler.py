@@ -976,7 +976,9 @@ class Scheduler(object):
                     # Before ask a call that can be long, do a simple ping to be sure it is alive
                     con.get('ping')
                     payload = con.get('get_returns', {'sched_id': self.instance_id}, wait='long')
-                    results = deserialize(payload)
+                    # G2 step 3 audit mode: inventory the classes this
+                    # flow really carries (logged, not blocked yet).
+                    results = deserialize(payload, audit_flow='get_returns')
                     nb_received = len(results)
                     self.nb_check_received += nb_received
                     logger.debug("Received %d passive results", nb_received)

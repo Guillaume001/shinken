@@ -130,22 +130,40 @@ PICKLE_SAFE_REDUCED = frozenset(
 )
 
 
-def make_find_class(allowed_classes=None):
+def make_find_class(allowed_classes=None, audit=None, audit_only=False):
     """Build a find_class function for SafeUnpickler.
 
     :param allowed_classes: optional set of (module, class) tuples
     restricting the deserializable classes. None keeps the full
     PICKLE_SAFE whitelist (historical behavior).
+    :param audit: optional set collecting every (module, class) requested
+    during deserialization (G2 step 3 audit mode: inventory the classes
+    a flow really carries without blocking anything).
+    :param audit_only: when True, a class outside allowed_classes is
+    logged (WARNING) and ALLOWED instead of raising -- escape hatch to
+    detect unexpected classes without breaking a flow. The global
+    PICKLE_SAFE whitelist is NEVER relaxed by this mode.
     """
     def find_class(module, name):
+        if audit is not None:
+            audit.add((module, name))
         if module not in PICKLE_SAFE:
             raise ValueError('Attempting to unpickle unsafe module %s' % module)
         if name not in PICKLE_SAFE[module]:
             raise ValueError('Attempting to unpickle unsafe class %s/%s' %
                              (module, name))
         if allowed_classes is not None and (module, name) not in allowed_classes:
-            raise ValueError('Attempting to unpickle non-allowed class %s/%s' %
-                             (module, name))
+            if audit_only:
+                # Lazy import: shinken.log imports shinken.brok which
+                # imports shinken.serializer which imports this module
+                # (circular at module load time).
+                from shinken.log import logger
+                logger.warning(
+                    'Deserialize audit-only: unexpected class %s/%s '
+                    'allowed (flow restriction in audit-only mode)', module, name)
+            else:
+                raise ValueError('Attempting to unpickle non-allowed class %s/%s' %
+                                 (module, name))
         __import__(module)
         mod = sys.modules[module]
         return getattr(mod, name)
@@ -159,7 +177,11 @@ class SafeUnpickler(pickle.Unpickler):
 
     def __init__(self, *args, **kwargs):
         self._allowed_classes = kwargs.pop('allowed_classes', None)
+        self._audit = kwargs.pop('audit', None)
+        self._audit_only = kwargs.pop('audit_only', False)
         pickle.Unpickler.__init__(self, *args, **kwargs)
         # Instance attribute shadows the class-level method: each unpickler
         # can be restricted to a subset of the whitelist.
-        self.find_class = make_find_class(self._allowed_classes)
+        self.find_class = make_find_class(self._allowed_classes,
+                                          audit=self._audit,
+                                          audit_only=self._audit_only)

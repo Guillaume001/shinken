@@ -24,10 +24,60 @@
 
 
 import io
+import os
 import traceback
 import zlib
 import pickle
 from shinken.safepickle import SafeUnpickler
+
+# NOTE: shinken.log cannot be imported at module level here (circular:
+# shinken.log -> shinken.brok -> shinken.serializer). The logger is bound
+# lazily on first use. This also fixes a latent NameError: the error paths
+# below referenced `logger` without any import.
+logger = None
+
+
+def _log():
+    global logger
+    if logger is None:
+        from shinken.log import logger as _logger
+        logger = _logger
+    return logger
+
+# G2 step 3 escape hatch: when SHINKEN_DESERIALIZE_AUDIT_ONLY=1 is set in
+# the environment, per-flow class restrictions (allowed_classes) are
+# enforced in AUDIT-ONLY mode -- unexpected classes are logged (WARNING)
+# and allowed instead of raising, so a too-strict whitelist is detected
+# without breaking the flow. The global PICKLE_SAFE whitelist is NEVER
+# relaxed. Read once at import; tests can flip the module attribute.
+AUDIT_ONLY = os.environ.get('SHINKEN_DESERIALIZE_AUDIT_ONLY', '0') == '1'
+
+# flow name -> frozenset of (module, class) already reported, so the
+# audit logs each newly encountered class ONCE (INFO) instead of flooding
+# the logs on every poll cycle.
+_AUDIT_SEEN = {}
+
+
+def _audit_report(flow, classes):
+    """Report the classes encountered on a flow: WARNING the first time
+    a class is seen on that flow (visible at the default log_level=WARNING
+    of the daemons, and bounded: one line per class per flow per daemon
+    lifetime), DEBUG on subsequent identical flows (no log flood on poll
+    cycles)."""
+    seen = _AUDIT_SEEN.get(flow, frozenset())
+    new = classes - seen
+    if new:
+        _AUDIT_SEEN[flow] = seen | classes
+        _log().warning(
+            'Deserialize audit [%s]: new class(es) encountered: %s '
+            '(all classes seen on this flow so far: %s)',
+            flow,
+            ', '.join(sorted('%s/%s' % c for c in new)),
+            ', '.join(sorted('%s/%s' % c for c in _AUDIT_SEEN[flow])) or '-')
+    else:
+        _log().debug('Deserialize audit [%s]: %d class(es): %s', flow,
+                     len(classes),
+                     ', '.join(sorted('%s/%s' % c for c in classes)) or '-')
 
 
 class SerializeError(Exception):
@@ -45,12 +95,12 @@ def serialize(obj):
     try:
         return zlib.compress(pickle.dumps(obj, pickle.HIGHEST_PROTOCOL))
     except pickle.PickleError as e:
-        logger.error("Failed to serialize object: %s", e)
-        logger.error(traceback.format_exc())
+        _log().error("Failed to serialize object: %s", e)
+        _log().error(traceback.format_exc())
         raise SerializeError(e)
 
 
-def deserialize(payload, allowed_classes=None):
+def deserialize(payload, allowed_classes=None, audit_flow=None):
     """
     Deserializes an object got from an HTTP request, for instance
 
@@ -59,17 +109,27 @@ def deserialize(payload, allowed_classes=None):
     restricting the deserializable classes (PICKLE_SAFE conditioning:
     reduced set by default on HTTP endpoints, full set only on
     authenticated put_conf). None keeps the full whitelist.
+    :param audit_flow: optional flow name enabling the G2 step 3 audit
+    mode: every class encountered during deserialization is collected
+    and reported (INFO on first sight per flow, DEBUG otherwise)
+    WITHOUT changing the blocking behavior.
     :rtype: bytes
     :terun: The serialized object
     """
+    audit = set() if audit_flow else None
     try:
         if hasattr(payload, 'read'):
             raw = zlib.decompress(payload.read())
         else:
             raw = zlib.decompress(payload)
-        return SafeUnpickler(io.BytesIO(raw),
-                             allowed_classes=allowed_classes).load()
+        obj = SafeUnpickler(io.BytesIO(raw),
+                            allowed_classes=allowed_classes,
+                            audit=audit,
+                            audit_only=AUDIT_ONLY).load()
     except pickle.PickleError as e:
-        logger.error("Failed to serialize payload: %s", e)
-        logger.error(traceback.format_exc())
+        _log().error("Failed to serialize payload: %s", e)
+        _log().error(traceback.format_exc())
         raise SerializeError(e)
+    if audit_flow:
+        _audit_report(audit_flow, audit)
+    return obj
