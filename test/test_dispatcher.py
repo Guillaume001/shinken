@@ -63,6 +63,19 @@ class BadScheduler(SchedulerLink):
         return False
 
 
+class CountingBadScheduler(BadScheduler):
+    """BadScheduler that counts put_conf attempts.
+
+    Used as the observable for "the dispatch body really ran": each
+    allowed dispatch() tries to send the conf to the schedulers.
+    """
+    put_conf_calls = 0
+
+    def put_conf(self, conf):
+        CountingBadScheduler.put_conf_calls += 1
+        return False
+
+
 class GoodPoller(PollerLink):
 
     # To lie about satellites
@@ -507,6 +520,55 @@ class TestDispatcherMultiBroker(ShinkenTest):
                 self.assertEqual(True, cfg.is_assigned)
                 self.assertIn(cfg.assigned_to, [scheduler1, scheduler2])
 
+
+class TestDispatcherBackoff(ShinkenTest):
+    """Temporal behavior of the re-dispatch backoff (arbiter busy-loop fix).
+
+    While the dispatch is degraded (satellites unreachable, dispatch_ok
+    stays False), dispatch() must not re-run at each arbiter tick (~1s)
+    but at most once per dispatch_retry_interval. The initial dispatch
+    must not be delayed.
+    """
+
+    def setUp(self):
+        self.setup_with_file('etc/shinken_dispatcher.cfg')
+
+    def test_dispatch_backoff_when_degraded(self):
+        r = self.conf.realms.find_by_name('All')
+        for a in self.conf.arbiters:
+            a.__class__ = GoodArbiter
+        for t in ('schedulers', 'pollers', 'reactionners', 'brokers', 'receivers'):
+            for s in getattr(self.conf, t):
+                s.realm = r
+
+        # No scheduler can take the conf: the dispatch can never complete,
+        # so dispatch_ok stays False -- the degraded regime the backoff
+        # targets (satellites down).
+        CountingBadScheduler.put_conf_calls = 0
+        for s in self.conf.schedulers:
+            s.__class__ = CountingBadScheduler
+
+        self.dispatcher.check_dispatch()
+        self.assertFalse(self.dispatcher.dispatch_ok)
+
+        # 1) The initial dispatch must run immediately (startup not delayed)
+        self.dispatcher._last_dispatch_attempt = 0.0
+        self.dispatcher.dispatch()
+        first_calls = CountingBadScheduler.put_conf_calls
+        self.assertGreater(first_calls, 0)
+        self.assertFalse(self.dispatcher.dispatch_ok)
+
+        # 2) An immediate re-dispatch (next arbiter tick) is blocked by the
+        # backoff: the dispatch body must not run again.
+        self.dispatcher._last_dispatch_attempt = time.time()
+        self.dispatcher.dispatch()
+        self.assertEqual(first_calls, CountingBadScheduler.put_conf_calls)
+
+        # 3) After dispatch_retry_interval elapsed, re-dispatch is allowed
+        # again (a satellite may have come back).
+        time_hacker.time_warp(self.dispatcher.dispatch_retry_interval + 1)
+        self.dispatcher.dispatch()
+        self.assertGreater(CountingBadScheduler.put_conf_calls, first_calls)
 
 
 
