@@ -131,6 +131,22 @@ class TestExternalCommandsFlow(unittest.TestCase):
                           'get_external_commands': serialize([])})
         self.assertEqual([], link.get_external_commands())
 
+    def test_received_commands_are_stamped_from_network(self):
+        # Audit bypass fix: every command collected from the network
+        # is stamped with its origin (author preserved).
+        cmds = [ExternalCommand('[123] ADD_HOST_COMMENT;h;1;admin;c',
+                                author='admin'),
+                ExternalCommand('[124] SCHEDULE_HOST_CHECK;h;124')]
+        link = make_link({'ping': b'pong',
+                          'get_external_commands': serialize(cmds)})
+        got = link.get_external_commands()
+        self.assertEqual(2, len(got))
+        for c in got:
+            self.assertTrue(getattr(c, 'from_network', False),
+                            'network-received command must be stamped')
+        self.assertEqual('admin', got[0].author,
+                         'the author must be preserved')
+
 
 class TestWhitelistConstants(unittest.TestCase):
     def test_no_classes_is_empty(self):

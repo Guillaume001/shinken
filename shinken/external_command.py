@@ -51,6 +51,13 @@ class ExternalCommand(object):
         # livestatus COMMAND request). None means an internal/system
         # command (daemon, module, dispatcher) which is always allowed.
         self.author = author
+        # Origin marker: True when the command was received from the
+        # NETWORK (collected from a satellite by the arbiter, audit
+        # bypass fix). A network-received command without an explicit
+        # author must NOT be treated as an internal command -- local
+        # core-generated commands keep from_network=False and their
+        # internal pass.
+        self.from_network = False
 
 
 """ TODO: Add some comment about this class for the doc"""
@@ -529,9 +536,23 @@ class ExternalCommandManager(object):
         # calls, FIFO) are always allowed so legitimate internal paths
         # never break.
         author = getattr(excmd, 'author', None)
+        from_network = getattr(excmd, 'from_network', False)
         conf = getattr(self, 'conf', None)
-        if author is not None and getattr(conf, 'enforce_command_authorization', False):
-            if not self._contact_can_submit_commands(author):
+        if getattr(conf, 'enforce_command_authorization', False):
+            if from_network and author is None:
+                # Audit bypass fix (fail-closed network): a command
+                # received from the network WITHOUT an explicit author
+                # must not be treated as an internal/system command --
+                # that was the bypass (a forged satellite answer with
+                # author=None sailed through as « internal »). Local
+                # core-generated commands (from_network=False) keep
+                # their internal pass.
+                logger.warning(
+                    "External command REFUSED: network-received command "
+                    "without author (fail-closed, enforce_command_authorization "
+                    "is on): %s", command)
+                return
+            if author is not None and not self._contact_can_submit_commands(author):
                 logger.warning("External command REFUSED: contact '%s' is not "
                                "allowed to submit commands: %s", author, command)
                 return

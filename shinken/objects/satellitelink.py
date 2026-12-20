@@ -440,6 +440,16 @@ class SatelliteLink(Item):
             if not isinstance(commands, list):
                 self.con = None
                 return []
+            # Audit bypass fix: mark every command received from the
+            # NETWORK with its origin, so that enforce_command_
+            # authorization can fail closed on network commands that
+            # carry no explicit author (they must not be treated as
+            # internal/system commands). Lazy import: external_command
+            # imports pollerlink which imports this module (circular).
+            from shinken.external_command import ExternalCommand
+            for cmd in commands:
+                if isinstance(cmd, ExternalCommand):
+                    cmd.from_network = True
             return commands
         except HTTPException as exp:
             self.con = None

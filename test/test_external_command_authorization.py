@@ -307,5 +307,71 @@ class TestSchedulerRunExternalCommand(unittest.TestCase):
         self.assertIsNone(resolved.author)
 
 
+class TestNetworkOriginFailClosed(unittest.TestCase):
+    """Audit bypass fix: a command received from the NETWORK without an
+    explicit author must not be treated as an internal/system command
+    (it used to sail through enforce_command_authorization). Local
+    core-generated commands keep their internal pass."""
+
+    def test_network_command_without_author_is_refused(self):
+        manager = make_manager(enforce=True, contacts=FakeContacts({}))
+        cmd = ExternalCommand('[123] ADD_HOST_COMMENT;h;1;a;c')
+        cmd.from_network = True
+        manager.resolve_command(cmd)
+        self.assertFalse(manager.add_host_comment.called,
+                         'network command without author must be refused')
+        self.assertFalse(manager.get_command_and_args.called,
+                         'the check must run before any side effect')
+
+    def test_network_command_without_author_passes_when_enforce_off(self):
+        # The fail-closed is gated on enforce_command_authorization,
+        # like every other authorization check.
+        manager = make_manager(enforce=False, contacts=FakeContacts({}))
+        cmd = ExternalCommand('[123] ADD_HOST_COMMENT;h;1;a;c')
+        cmd.from_network = True
+        manager.resolve_command(cmd)
+        self.assertTrue(manager.add_host_comment.called)
+
+    def test_local_internal_command_keeps_its_pass(self):
+        manager = make_manager(enforce=True, contacts=FakeContacts({}))
+        cmd = ExternalCommand('[123] ADD_HOST_COMMENT;h;1;a;c')
+        self.assertFalse(cmd.from_network)
+        manager.resolve_command(cmd)
+        self.assertTrue(manager.add_host_comment.called,
+                        'local core-generated commands keep their pass')
+
+    def test_network_command_with_authorized_author_passes(self):
+        contacts = FakeContacts({'admin': SimpleNamespace(
+            can_submit_commands=False, is_admin=True)})
+        manager = make_manager(enforce=True, contacts=contacts)
+        cmd = ExternalCommand('[123] ADD_HOST_COMMENT;h;1;admin;c',
+                              author='admin')
+        cmd.from_network = True
+        manager.resolve_command(cmd)
+        self.assertTrue(manager.add_host_comment.called)
+
+    def test_network_command_with_unauthorized_author_is_refused(self):
+        contacts = FakeContacts({'guest': SimpleNamespace(
+            can_submit_commands=False, is_admin=False)})
+        manager = make_manager(enforce=True, contacts=contacts)
+        cmd = ExternalCommand('[123] ADD_HOST_COMMENT;h;1;guest;c',
+                              author='guest')
+        cmd.from_network = True
+        manager.resolve_command(cmd)
+        self.assertFalse(manager.add_host_comment.called)
+
+    def test_from_network_survives_pickle_roundtrip(self):
+        from shinken.serializer import serialize, deserialize
+        cmd = ExternalCommand('[123] ADD_HOST_COMMENT;h;1;a;c')
+        cmd.from_network = True
+        back = deserialize(serialize([cmd]))[0]
+        self.assertTrue(back.from_network)
+        # Old pickled commands (no attribute) default to local.
+        legacy = ExternalCommand('[124] SCHEDULE_HOST_CHECK;h;124')
+        del legacy.from_network
+        back2 = deserialize(serialize([legacy]))[0]
+        self.assertFalse(getattr(back2, 'from_network', False))
+
+
 if __name__ == '__main__':
     unittest.main()
