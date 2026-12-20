@@ -62,6 +62,10 @@ podman rm -f e2e-debug
    `EXTERNAL COMMAND` (regression test for the `satellitelink.py`
    `isinstance(tab, list)` NameError that silently broke all external
    commands).
+4bis. **check_ping** — `check_ping` executed as the `nagios` user returns
+   `PING OK`, and the `e2e-ping` service checked by the poller reports
+   `PING OK` via livestatus (validates the `ping_group_range` sysctl fix,
+   see the dedicated section below).
 5. **Thruk** — served by **Apache httpd** under `http://127.0.0.1/thruk/`
    (httpd is the systemd unit; the thruk-base RPM ships the Apache gateway
    config `/etc/httpd/conf.d/thruk.conf` based on mod_fcgid). The tests
@@ -77,18 +81,58 @@ podman rm -f e2e-debug
 ## Configuration under test (`conf/`)
 
 - `commands/e2e-commands.cfg` — `check_dummy_ok` (deterministic host check),
-  `check_load`, `check_disk`, `check_users`, `check_dummy_service`.
+  `check_load`, `check_disk`, `check_users`, `check_dummy_service`,
+  `e2e-ping` (real `check_ping`, see the ping section below).
   Thresholds are deliberately generous: the goal is that the real
   nagios-plugins execute and return OK inside a container.
 - `hosts/e2e-host.cfg` — a second host using the packaged `generic-host`
-  template with a deterministic `check_dummy` check (check_ping needs
-  raw-socket privileges containers usually lack).
-- `services/e2e-services.cfg` — 5 services across `e2e-host` and the
-  packaged `localhost`: dummy, load, disk, users.
+  template with a deterministic `check_dummy` check (kept deterministic on
+  purpose; the real ping path is covered by the `e2e-ping` service).
+- `services/e2e-services.cfg` — 6 services across `e2e-host` and the
+  packaged `localhost`: dummy, load, disk, users, ping.
 
 `setup.sh` also rewrites the packaged `check_host_alive` to `check_dummy`
-so the default `localhost` host is UP too (no check_ping privilege
-failures, no notification noise in the logs).
+so the default `localhost` host is UP too (no notification noise in the
+logs; the real check_ping path is validated separately by `e2e-ping`).
+
+## check_ping in a rootless podman container (ping_group_range)
+
+`check_ping` executed by the poller (user `nagios`) fails in a default
+rootless podman container with:
+
+```
+CRITICAL - Could not interpret output from ping command
+```
+
+Root cause (verified empirically, see git log of this file): this is **not**
+a shinken bug and **not** an RPM packaging bug. The chain is:
+
+- `check_ping` (nagios-plugins-ping, shipped 0755 root:root, no setuid, no
+  file capabilities — normal for EPEL) execs `/usr/bin/ping` and parses its
+  output;
+- the EL9 `iputils` RPM also ships `/usr/bin/ping` without setuid/caps: on
+  bare metal, unprivileged ping works through **ICMP datagram sockets**,
+  governed by the `net.ipv4.ping_group_range` sysctl (host default:
+  `0 2147483647` = everyone may ping);
+- a rootless podman container gets a netns with `ping_group_range = 0 0`
+  (empty range): only CAP_NET_RAW holders (root) can open ICMP sockets, so
+  `ping` as nagios fails with `ping: socket: Operation not permitted` and
+  check_ping cannot parse the output.
+
+Neither `setuid` nor file capabilities nor in-container `sysctl -w` work
+around this in rootless podman (verified: setuid bit ignored, setcap
+executable refused, sysctl write permission denied). The working fix is to
+pass the sysctl at container creation:
+
+```
+podman run --sysctl "net.ipv4.ping_group_range=0 65536" ...
+```
+
+The range must fit inside the rootless userns gid map (65536 ids), hence
+`65536` and not `2147483647` (crun rejects the larger range with EINVAL).
+`run-e2e.sh` does this, and `run-tests.sh` asserts both that `check_ping`
+run as `nagios` returns `PING OK` and that the `e2e-ping` service checked
+by the poller reports `PING OK` through livestatus.
 
 ## Thruk on EL9 — installation notes
 

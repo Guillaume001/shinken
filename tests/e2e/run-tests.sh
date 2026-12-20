@@ -8,6 +8,7 @@
 #   2. a systemctl stop/start cycle works (validates the shipped units)
 #   3. livestatus answers LQL on 50000 (hosts, services, Filter, Stats)
 #   4. force check via COMMAND (arbiter log + last_check change)
+#   4bis. check_ping works as the nagios user (ping_group_range sysctl)
 #   5. Thruk answers HTTP on :80 under /thruk (via Apache) and shows the
 #      monitoring data
 #   6. no log flood (10s growth check)
@@ -100,6 +101,38 @@ if awk -v ts="$START_TS" '/^\[/{ t=substr($0,2,10)+0 } t>=ts && /EXTERNAL COMMAN
 else
     ko "arbiter log has no EXTERNAL COMMAND since startup"
 fi
+
+# ------------------------------------------------- 4bis. check_ping (ping_group_range)
+# The poller runs as the nagios user. In a rootless podman container the
+# netns gets an empty ping_group_range (0 0), so unprivileged ICMP sockets
+# are denied and check_ping fails with "CRITICAL - Could not interpret
+# output from ping command". run-e2e.sh widens the sysctl at podman run;
+# these assertions prove the fix end to end.
+echo "--- 4bis. check_ping (user nagios, ping_group_range) ---"
+CHECK_PING=/usr/lib64/nagios/plugins/check_ping
+direct=$(su -s /bin/bash nagios -c "$CHECK_PING -H 127.0.0.1 -w 100,20% -c 200,60%" 2>&1)
+direct_rc=$?
+if [ $direct_rc -eq 0 ] && echo "$direct" | grep -q "PING OK"; then
+    ok "check_ping executed as nagios returns PING OK"
+else
+    ko "check_ping as nagios failed (rc=$direct_rc): $direct"
+fi
+# Through the whole shinken chain: force a check of the e2e-ping service
+# and read its plugin_output back from livestatus.
+ts=$(date +%s)
+lql "COMMAND [$ts] SCHEDULE_SVC_CHECK;localhost;e2e-ping;$ts\n\n" > /dev/null
+ping_out=""
+for i in $(seq 1 10); do
+    sleep 3
+    ping_out=$(lql 'GET services\nColumns: plugin_output\nFilter: host_name = localhost\nFilter: description = e2e-ping\n\n' | tr -d '[:space:]')
+    case "$ping_out" in
+        *PINGOK*) break;;
+    esac
+done
+case "$ping_out" in
+    *PINGOK*) ok "service e2e-ping checked by the poller returns PING OK";;
+    *) ko "service e2e-ping did not return PING OK (last plugin_output: $ping_out)";;
+esac
 
 # ------------------------------------------------- 5. thruk via apache httpd
 echo "--- 5. thruk via apache httpd (http://127.0.0.1/thruk/) ---"

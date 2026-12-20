@@ -92,8 +92,17 @@ podman rm -f "$CONTAINER" >/dev/null 2>&1 || true
 rm -rf "$WORK/logs" 2>/dev/null || true
 mkdir -p "$WORK/logs"
 chmod 777 "$WORK/logs" 2>/dev/null || true
+# ping_group_range: in a rootless podman container the netns gets an empty
+# ping group range (0 0), so only CAP_NET_RAW holders (root) can open ICMP
+# sockets and check_ping fails for the nagios user with "CRITICAL - Could
+# not interpret output from ping command". On a bare-metal EL9 host the
+# sysctl is 0 2147483647 and unprivileged ping works for everyone. Widen it
+# here; the range must fit inside the rootless userns gid map (65536 ids),
+# hence 65536 and not 2147483647 (crun rejects the larger range with
+# EINVAL). Neither setuid nor file capabilities work in rootless podman.
 podman run -d --systemd=always --name "$CONTAINER" \
     -v "$WORK/logs:/logs:rw" \
+    --sysctl "net.ipv4.ping_group_range=0 65536" \
     "$IMAGE" > /dev/null
 
 cleanup() {
