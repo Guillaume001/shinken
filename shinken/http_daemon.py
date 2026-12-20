@@ -402,6 +402,81 @@ class WSGIREFBackend(object):
 
 
 
+def scan_executable_content(payload, _depth=0):
+    """Recursively scan a deserialized put_conf payload for executable
+    content (defense-in-depth for authenticated put_conf: a stolen
+    inter-daemon token must not silently push code).
+
+    Handles the real payload shapes:
+    - Config-like objects (arbiter whole_conf_pack): their 'triggers'
+      and 'commands' collections are scanned;
+    - dict conf_packages (scheduler dispatch): values are scanned
+      recursively, including the nested serialized 'conf' bytes;
+    - plain Trigger/Command objects (duck-typed on my_type to avoid
+      importing the objects package here).
+
+    Returns {'triggers': [trigger names with code_src],
+             'commands': <number of commands with command_line>}.
+    Command objects are counted but never refused: every legitimate
+    configuration carries check commands.
+    """
+    result = {'triggers': [], 'commands': 0}
+    if _depth > 6:
+        return result
+
+    def merge(sub):
+        result['triggers'].extend(sub['triggers'])
+        result['commands'] += sub['commands']
+
+    # Nested serialized configuration (scheduler conf_package 'conf'
+    # value is serialize(Config) bytes): deserialize with the full
+    # whitelist -- this runs only on authenticated put_conf endpoints.
+    if isinstance(payload, (bytes, bytearray)):
+        try:
+            payload = deserialize(payload)
+        except Exception as exp:
+            logger.debug('put_conf scan: cannot deserialize nested payload: %s', exp)
+            return result
+        merge(scan_executable_content(payload, _depth + 1))
+        return result
+    if isinstance(payload, dict):
+        for value in payload.values():
+            merge(scan_executable_content(value, _depth + 1))
+        return result
+    if isinstance(payload, (list, tuple, set, frozenset)):
+        for item in payload:
+            merge(scan_executable_content(item, _depth + 1))
+        return result
+    if payload is None or isinstance(payload, (str, int, float, bool)):
+        return result
+
+    my_type = getattr(payload, 'my_type', None)
+    if my_type == 'trigger':
+        code_src = getattr(payload, 'code_src', '') or ''
+        if isinstance(code_src, str) and code_src.strip():
+            result['triggers'].append(
+                str(getattr(payload, 'trigger_name', None)
+                    or getattr(payload, 'get_name', lambda: '?')()))
+        return result
+    if my_type == 'command':
+        if getattr(payload, 'command_line', ''):
+            result['commands'] += 1
+        return result
+
+    # Config-like containers: scan their triggers/commands collections.
+    for coll_name in ('triggers', 'commands'):
+        coll = getattr(payload, coll_name, None)
+        if coll is None:
+            continue
+        try:
+            iterator = iter(coll)
+        except TypeError:
+            continue
+        for item in iterator:
+            merge(scan_executable_content(item, _depth + 1))
+    return result
+
+
 class HTTPDaemon(object):
 
     # Endpoints exempt from authentication: liveness only, they carry no
@@ -412,10 +487,19 @@ class HTTPDaemon(object):
     def __init__(self, host, port, http_backend, use_ssl, ca_cert,
                  ssl_key, ssl_cert, hard_ssl_name_check,
                  daemon_thread_pool_size, auth_token='',
-                 allow_unauthenticated=False):
+                 allow_unauthenticated=False,
+                 put_conf_refuse_code_triggers=False):
         self.port = port
         self.host = host
         self.srv = None
+        # Defense-in-depth for authenticated put_conf (stolen-token
+        # hardening, audit finding "shinken-http-unauth-put-conf-rce"
+        # residual): when True, a put_conf whose payload carries Trigger
+        # objects with a non-empty code_src is refused (403) before the
+        # callback. Command objects are never refused (every legitimate
+        # configuration carries check commands). See
+        # _scan_put_conf_payload.
+        self.put_conf_refuse_code_triggers = put_conf_refuse_code_triggers
         # Port = 0 means "I don't want HTTP server"
         if self.port == 0:
             return
@@ -553,6 +637,42 @@ class HTTPDaemon(object):
         else:
             abort(400, 'Unmanaged HTTP method: %s' % method)
 
+    def _scan_put_conf_payload(self, cbname, params):
+        """Defense-in-depth scan of an AUTHENTICATED put_conf payload
+        (stolen-token hardening, residual of the
+        "shinken-http-unauth-put-conf-rce" finding).
+
+        - Always logs a WARNING when the received configuration carries
+          executable content (Trigger code_src, Command command_line),
+          with the client address: detection capability for a stolen
+          token pushing code.
+        - When put_conf_refuse_code_triggers is enabled (opt-in, ini
+          property), a payload carrying Trigger objects with a
+          non-empty code_src is REFUSED (403) before the callback.
+          Command objects are never refused: every legitimate
+          configuration carries check commands, so refusing them would
+          break the arbiter -> satellite dispatch.
+        """
+        findings = scan_executable_content(params)
+        if findings['triggers'] or findings['commands']:
+            logger.warning(
+                "HTTP: /%s received a configuration with executable content "
+                "from %s: %d trigger(s) with code_src [%s], %d command(s) "
+                "with command_line. If this dispatch is unexpected, the "
+                "inter-daemon token may be compromised.",
+                cbname, bottle.request.remote_addr,
+                len(findings['triggers']),
+                ', '.join(findings['triggers'][:10]) or '-',
+                findings['commands'])
+        if findings['triggers'] and self.put_conf_refuse_code_triggers:
+            logger.critical(
+                "HTTP: /%s REFUSED from %s: configuration carries Trigger "
+                "code_src (%s) and put_conf_refuse_code_triggers=1",
+                cbname, bottle.request.remote_addr,
+                ', '.join(findings['triggers'][:10]))
+            abort(403, 'put_conf refused: configuration contains Trigger '
+                       'code_src (put_conf_refuse_code_triggers=1)')
+
 
     def register(self, obj):
         methods = inspect.getmembers(obj, predicate=inspect.ismethod)
@@ -623,6 +743,13 @@ class HTTPDaemon(object):
                             # actually validated.
                             allow_code_classes=(token_ok and cbname == 'put_conf')
                         )
+
+                        # Defense-in-depth on authenticated put_conf:
+                        # scan the deserialized payload for executable
+                        # content (alert always, optional refuse of
+                        # Trigger code_src) BEFORE the callback runs.
+                        if cbname == 'put_conf' and token_ok and method == 'put':
+                            self._scan_put_conf_payload(cbname, params)
 
                         t1 = time.time()
                         args_time = t1 - t0

@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""Regression tests for the authenticated put_conf executable-content
+scan (defense-in-depth against a stolen inter-daemon token, residual of
+audit finding "shinken-http-unauth-put-conf-rce"):
+
+- scan_executable_content() detects Trigger code_src and Command
+  command_line in the real payload shapes (Config-like objects, dict
+  conf_packages with nested serialized 'conf' bytes, plain objects);
+- an authenticated put_conf carrying executable content is still
+  ACCEPTED by default (legitimate arbiter -> satellite dispatch must
+  not break) but logged (WARNING);
+- with put_conf_refuse_code_triggers=1, a payload carrying Trigger
+  code_src is REFUSED (403) before the callback;
+- Command objects are NEVER refused, even with the flag on (every
+  legitimate configuration carries check commands).
+
+Run like the other tests: cd test && python test_put_conf_code_scan.py
+"""
+
+import os
+import socket
+import sys
+import threading
+import time
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import bottle
+
+from shinken.http_daemon import HTTPDaemon, scan_executable_content
+from shinken.http_client import HTTPClient, HTTPException
+from shinken.serializer import serialize
+from shinken.objects.trigger import Trigger
+from shinken.objects.command import Command
+
+TOKEN = 'put-conf-scan-test-token-0123456789abcdef'
+
+
+def make_trigger(name='evil', code_src='open("/tmp/pwn", "w")'):
+    return Trigger({'trigger_name': name, 'code_src': code_src})
+
+
+def make_command(name='check_ping', line='/usr/lib64/nagios/plugins/check_ping -H $HOSTADDRESS$'):
+    return Command({'command_name': name, 'command_line': line})
+
+
+class FakeConfig(object):
+    """Config-like container exposing triggers/commands collections."""
+
+    def __init__(self, triggers=(), commands=()):
+        self.triggers = list(triggers)
+        self.commands = list(commands)
+
+
+class TestScanExecutableContent(unittest.TestCase):
+
+    def test_clean_payload(self):
+        self.assertEqual({'triggers': [], 'commands': 0},
+                         scan_executable_content({'magic': 42}))
+        self.assertEqual({'triggers': [], 'commands': 0},
+                         scan_executable_content(None))
+        self.assertEqual({'triggers': [], 'commands': 0},
+                         scan_executable_content('just a string'))
+
+    def test_trigger_with_code_src_detected(self):
+        findings = scan_executable_content(make_trigger())
+        self.assertEqual(['evil'], findings['triggers'])
+        self.assertEqual(0, findings['commands'])
+
+    def test_trigger_without_code_src_not_counted(self):
+        findings = scan_executable_content(make_trigger(code_src=''))
+        self.assertEqual([], findings['triggers'])
+
+    def test_command_counted_but_not_a_trigger(self):
+        findings = scan_executable_content(make_command())
+        self.assertEqual([], findings['triggers'])
+        self.assertEqual(1, findings['commands'])
+
+    def test_config_like_container(self):
+        conf = FakeConfig(triggers=[make_trigger()], commands=[make_command()])
+        findings = scan_executable_content(conf)
+        self.assertEqual(['evil'], findings['triggers'])
+        self.assertEqual(1, findings['commands'])
+
+    def test_dict_conf_package_with_nested_serialized_conf(self):
+        # Real scheduler dispatch shape: 'conf' is serialize(Config)
+        # bytes nested inside the conf_package dict.
+        package = {
+            'conf': serialize({'triggers': [make_trigger()]}),
+            'override_conf': {},
+            'instance_name': 'sched1',
+        }
+        findings = scan_executable_content(package)
+        self.assertEqual(['evil'], findings['triggers'])
+
+    def test_list_payload(self):
+        findings = scan_executable_content([make_command(), make_trigger()])
+        self.assertEqual(['evil'], findings['triggers'])
+        self.assertEqual(1, findings['commands'])
+
+    def test_depth_limit(self):
+        payload = current = {}
+        for _ in range(20):
+            current['nested'] = {}
+            current = current['nested']
+        current['trigger'] = make_trigger()
+        # Must terminate (depth limit) without raising.
+        scan_executable_content(payload)
+
+
+class DummyInterface(object):
+    """Minimal interface with a PUT put_conf endpoint."""
+
+    def __init__(self):
+        self.new_conf = None
+
+    def ping(self):
+        return 'pong'
+    ping.need_lock = False
+
+    def put_conf(self, conf):
+        self.new_conf = conf
+    put_conf.method = 'PUT'
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+class TestPutConfScanIntegration(unittest.TestCase):
+    """Integration over a real HTTP socket: the scan runs in f_wrapper
+    after token validation and before the callback."""
+
+    def setUp(self):
+        bottle.default_app.push(bottle.Bottle())
+        self.interface = DummyInterface()
+        self.port = free_port()
+        self.server = None
+        self.server_thread = None
+        self.log_records = []
+
+    def tearDown(self):
+        if self.server is not None:
+            self.server.shutdown()
+        bottle.default_app.pop()
+
+    def start_server(self, refuse_code_triggers=False):
+        self.server = HTTPDaemon('127.0.0.1', self.port, 'cherrypy',
+                                 False, '', '', '', False, 4,
+                                 auth_token=TOKEN,
+                                 put_conf_refuse_code_triggers=refuse_code_triggers)
+        self.server.register(self.interface)
+        self.server_thread = threading.Thread(target=self.server.run, daemon=True)
+        self.server_thread.start()
+        for _ in range(50):
+            try:
+                s = socket.create_connection(('127.0.0.1', self.port), timeout=0.2)
+                s.close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            self.fail('server did not start listening on port %d' % self.port)
+        # Capture the shinken logger records (WARNING alert proof).
+        from shinken.log import logger as shinken_logger
+        import logging
+        self._log_handler = logging.Handler()
+        self._log_handler.emit = lambda record: self.log_records.append(record)
+        shinken_logger.addHandler(self._log_handler)
+        return self.server
+
+    def stop_log_capture(self):
+        from shinken.log import logger as shinken_logger
+        if hasattr(self, '_log_handler'):
+            shinken_logger.removeHandler(self._log_handler)
+
+    def client(self):
+        return HTTPClient(address='127.0.0.1', port=self.port, timeout=5,
+                          data_timeout=5, token=TOKEN)
+
+    def test_authenticated_put_conf_with_trigger_accepted_by_default(self):
+        self.start_server(refuse_code_triggers=False)
+        try:
+            client = self.client()
+            payload = {'conf': serialize({'triggers': [make_trigger()]}),
+                       'instance_name': 'sched1'}
+            client.put('put_conf', serialize(payload))
+            # Legitimate dispatch must not break: accepted by default.
+            self.assertIsNotNone(self.interface.new_conf)
+            # ... but the executable content is logged (WARNING alert).
+            warnings = [r for r in self.log_records
+                        if r.levelname == 'WARNING'
+                        and 'executable content' in r.getMessage()]
+            self.assertTrue(warnings,
+                            'expected a WARNING log about executable content')
+            self.assertIn('evil', warnings[0].getMessage())
+        finally:
+            self.stop_log_capture()
+
+    def test_put_conf_with_trigger_refused_when_flag_on(self):
+        self.start_server(refuse_code_triggers=True)
+        try:
+            client = self.client()
+            payload = {'conf': serialize({'triggers': [make_trigger()]})}
+            with self.assertRaises(HTTPException) as ctx:
+                client.put('put_conf', serialize(payload))
+            # HTTPException carries no status attribute: the 403 is in
+            # the message (bottle error page echoed by the client).
+            self.assertIn('403', str(ctx.exception))
+            # The callback never ran: no conf loaded.
+            self.assertIsNone(self.interface.new_conf)
+        finally:
+            self.stop_log_capture()
+
+    def test_put_conf_with_commands_only_never_refused(self):
+        # Commands are part of every legitimate configuration: the
+        # refuse flag must NOT block them.
+        self.start_server(refuse_code_triggers=True)
+        try:
+            client = self.client()
+            payload = {'conf': serialize({'commands': [make_command()]})}
+            client.put('put_conf', serialize(payload))
+            self.assertIsNotNone(self.interface.new_conf)
+        finally:
+            self.stop_log_capture()
+
+    def test_clean_put_conf_accepted_and_not_logged(self):
+        self.start_server(refuse_code_triggers=True)
+        try:
+            client = self.client()
+            client.put('put_conf', serialize({'magic': 42}))
+            self.assertEqual({'magic': 42}, self.interface.new_conf)
+            warnings = [r for r in self.log_records
+                        if 'executable content' in r.getMessage()]
+            self.assertEqual([], warnings)
+        finally:
+            self.stop_log_capture()
+
+
+if __name__ == '__main__':
+    unittest.main()

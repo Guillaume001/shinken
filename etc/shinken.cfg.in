@@ -148,6 +148,13 @@ http_backend=auto
 # identity that maps to a contact without can_submit_commands.
 enforce_command_authorization=1
 
+# Defense-in-depth for authenticated put_conf (stolen-token hardening):
+# when 1, a put_conf carrying Trigger objects with a non-empty code_src
+# is refused (403) before the callback. Commands are never refused
+# (every legitimate configuration carries check commands). Executable
+# content is always logged (WARNING) on authenticated put_conf.
+#put_conf_refuse_code_triggers=0
+
 
 # Export all shinken inner performances
 # into a statsd server. By default at localhost:8125 (UDP)

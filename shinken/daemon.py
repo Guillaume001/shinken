@@ -270,6 +270,14 @@ class Daemon(object):
         # Migration escape hatch: allow unauthenticated requests (logged
         # CRITICAL at each use). MUST stay 0 outside of migrations.
         'http_allow_unauthenticated': BoolProp(default=False),
+        # Defense-in-depth for authenticated put_conf (stolen-token
+        # hardening): when True, a put_conf whose payload carries
+        # Trigger objects with a non-empty code_src is refused (403)
+        # before the callback. Command objects are never refused (every
+        # legitimate configuration carries check commands). Executable
+        # content is always logged (WARNING) on authenticated put_conf,
+        # whatever this flag.
+        'put_conf_refuse_code_triggers': BoolProp(default=False),
     }
 
     def __init__(self, name, config_file, is_daemon, do_replace, debug, debug_file):
@@ -870,12 +878,15 @@ class Daemon(object):
         sharedsecret.set_default_token(self.auth_token)
         self.http_allow_unauthenticated = BoolProp.pythonize(
             getattr(ssl_conf, 'http_allow_unauthenticated', False))
+        self.put_conf_refuse_code_triggers = BoolProp.pythonize(
+            getattr(ssl_conf, 'put_conf_refuse_code_triggers', False))
         self.http_daemon = HTTPDaemon(self.host, self.port, http_backend,
                                       use_ssl, ca_cert, ssl_key,
                                       ssl_cert, ssl_conf.hard_ssl_name_check,
                                       self.daemon_thread_pool_size,
                                       auth_token=self.auth_token,
-                                      allow_unauthenticated=self.http_allow_unauthenticated)
+                                      allow_unauthenticated=self.http_allow_unauthenticated,
+                                      put_conf_refuse_code_triggers=self.put_conf_refuse_code_triggers)
         # TODO: fix this "hack" :
         shinken.http_daemon.daemon_inst = self.http_daemon
 

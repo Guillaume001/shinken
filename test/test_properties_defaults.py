@@ -224,6 +224,7 @@ class TestConfig(PropertiesTester, ShinkenTest):
         ('http_allow_unauthenticated', False),
         ('enforce_command_authorization', True),
         ('expose_sensitive_object_properties', False),
+        ('put_conf_refuse_code_triggers', False),
 
         ('human_timestamp_log', False),
 

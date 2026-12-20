@@ -617,6 +617,15 @@ class Config(Item):
         # CRITICAL at each use). MUST stay 0 outside of migrations.
         'http_allow_unauthenticated':
             BoolProp(default=False),
+        # Defense-in-depth for authenticated put_conf (stolen-token
+        # hardening): when True, a put_conf whose payload carries
+        # Trigger objects with a non-empty code_src is refused (403)
+        # before the callback. Command objects are never refused (every
+        # legitimate configuration carries check commands). Executable
+        # content is always logged (WARNING) on authenticated put_conf,
+        # whatever this flag.
+        'put_conf_refuse_code_triggers':
+            BoolProp(default=False),
 
         # SSL PART
         # global boolean for know if we use ssl or not
