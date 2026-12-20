@@ -167,6 +167,14 @@ jobs:
   sign:
     name: sign packages + SLSA attestations
     needs: [rpm, deb]
+    # Audit finding C-4: never sign on pull_request. A fork PR runs the
+    # PR's own version of this workflow, so producing Sigstore
+    # signatures / SLSA attestations (id-token: write) on pull_request
+    # would let untrusted code get signed with the project identity.
+    # Signing happens on push only (note: workflow_dispatch no longer
+    # signs either -- adjust this condition if manual signing is
+    # wanted).
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # id-token: write  -> mint the OIDC token used for Sigstore
     #                      keyless signing (ephemeral certificate)
