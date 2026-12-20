@@ -40,8 +40,14 @@ dependency and its CVE surface while preserving the exact caller contract:
   explicit, loudly-logged opt-out for self-signed certificate
   deployments (migration escape hatch). TLS 1.3 only is enforced on
   HTTPS connections (minimum_version = maximum_version = TLSv1_3);
-- redirects are followed for all methods (allow_redirects=True), like
-  pycurl FOLLOWLOCATION=1.
+- redirects are NOT followed (allow_redirects=False): the
+  X-Shinken-Token header is set at session level, so every request
+  carries the inter-daemon secret, and requests only strips
+  Authorization/Cookie on cross-origin redirects -- following a
+  redirect would leak the token to the redirect target (audit finding
+  F2). Inter-daemon calls are direct daemon-to-daemon HTTP on fixed
+  ports: no legitimate redirect exists, and a 3xx answer now raises
+  HTTPException loudly instead of being silently followed.
 
 Removed dead code: post() (it referenced an unimported serialize() and was
 never called), set_proxy() (never called), FileReader (pycurl upload
@@ -198,8 +204,12 @@ class HTTPClient(object):
     def get(self, path, args={}, wait='short'):
         url = self.uri + path + '?' + urlencode(args)
         try:
+            # Do NOT follow redirects: the session carries the
+            # X-Shinken-Token header and requests does not strip custom
+            # headers on cross-origin redirects (token leak, audit F2).
+            # A 3xx answer raises HTTPException via _check_response.
             response = self.session.get(
-                url, timeout=self._timeout(wait), allow_redirects=True)
+                url, timeout=self._timeout(wait), allow_redirects=False)
         except requests.exceptions.RequestException as exp:
             raise HTTPException('Connection error to %s : %s'
                                 % (self.uri, exp))
@@ -210,9 +220,11 @@ class HTTPClient(object):
     def put(self, path, content, wait='short'):
         url = self.uri + path
         try:
+            # Do NOT follow redirects (token leak on cross-origin
+            # redirect, audit F2 -- see get()).
             response = self.session.put(
                 url, data=content, timeout=self._timeout(wait),
-                allow_redirects=True)
+                allow_redirects=False)
         except requests.exceptions.RequestException as exp:
             raise HTTPException('Connection error to %s : %s'
                                 % (self.uri, exp))
