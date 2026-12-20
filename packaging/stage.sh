@@ -44,6 +44,7 @@
 # Usage:
 #   packaging/stage.sh --buildroot DIR [--unitdir DIR] [--prefix DIR]
 #                      [--python BIN] [--expect-version VERSION]
+#                      [--nagios-plugins-dir DIR]
 #
 # Options:
 #   --buildroot DIR       staging root (required)
@@ -57,6 +58,14 @@
 #   --expect-version V    fail if shinken/bin/__init__.py VERSION does
 #                         not match V (after removing '~'); used by the
 #                         package recipes to keep versions in sync
+#   --nagios-plugins-dir DIR
+#                         where the distro's nagios-plugins package
+#                         installs its plugins, written into
+#                         \$NAGIOSPLUGINSDIR$ of resource.d/paths.cfg
+#                         (default /usr/lib/nagios/plugins, correct for
+#                         Debian; the RPM recipe passes
+#                         %{_libdir}/nagios/plugins, i.e. lib64 on
+#                         64-bit EL8/9/10)
 #
 # Requires: uv, bash, sed, find, grep, and the target's system Python.
 
@@ -67,6 +76,7 @@ UNITDIR="/usr/lib/systemd/system"
 PREFIX="/usr/lib/shinken"
 EXPECT_VERSION=""
 PYTHON_BIN="python3"
+NAGIOS_PLUGINS_DIR="/usr/lib/nagios/plugins"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -75,6 +85,7 @@ while [ $# -gt 0 ]; do
         --prefix)         PREFIX="$2"; shift 2 ;;
         --python)         PYTHON_BIN="$2"; shift 2 ;;
         --expect-version) EXPECT_VERSION="$2"; shift 2 ;;
+        --nagios-plugins-dir) NAGIOS_PLUGINS_DIR="$2"; shift 2 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -251,6 +262,11 @@ done
 
 # Plugin directory macro must point at the packaged plugins.
 sed -i "s|^\\\$PLUGINSDIR\\\$=.*|\$PLUGINSDIR$=$PREFIX/libexec|" \
+    "$BUILDROOT/etc/shinken/resource.d/paths.cfg"
+
+# Nagios plugins macro must point at the distro's nagios-plugins
+# directory (lib64 on 64-bit EL, lib on Debian-like distros).
+sed -i "s|^\\\$NAGIOSPLUGINSDIR\\\$=.*|\$NAGIOSPLUGINSDIR$=$NAGIOS_PLUGINS_DIR|" \
     "$BUILDROOT/etc/shinken/resource.d/paths.cfg"
 
 # --- 9. systemd units, tmpfiles, logrotate ----------------------------------

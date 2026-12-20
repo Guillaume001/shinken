@@ -108,6 +108,7 @@ rm -rf %{buildroot}
 packaging/stage.sh --buildroot %{buildroot} \
     --unitdir %{_unitdir} \
     --python %{python_bin} \
+    --nagios-plugins-dir %{_libdir}/nagios/plugins \
     --expect-version %{version}
 
 %pre
