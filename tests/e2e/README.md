@@ -34,6 +34,18 @@ Requirements on the host: `podman`, `zip`, network access (dnf repos +
 download.thruk.org). Logs are collected in `${E2E_WORK:-/tmp/shinken-e2e}/logs`
 (even on failure) and uploaded as a CI artifact.
 
+`run-e2e.sh` invokes podman rootless by default (dev machine). On CI
+runners where rootless podman is unreliable with systemd containers
+(GitHub-hosted `ubuntu-latest`: no cgroup v2 delegation, no user dbus
+session), set `PODMAN_SUDO=1` to use rootful `sudo podman` instead
+(`PODMAN_SUDO=auto`, the default, detects: rootless if `podman info`
+works, else sudo when passwordless sudo exists). In rootful mode the
+containers write root-owned files into `$E2E_WORK`: the script
+sudo-cleans them on re-runs and chmods the logs readable at the end so
+CI `upload-artifact` (running as the runner user) can collect them.
+The E2E workflow (.github/workflows/e2e.yml) runs on ubuntu-latest with
+`PODMAN_SUDO=1`.
+
 ### Interactive debugging
 
 ```bash

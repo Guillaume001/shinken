@@ -6,9 +6,19 @@
 #   3. builds the tests/e2e image and runs setup.sh + run-tests.sh inside
 #   4. collects /var/log/shinken + thruk logs
 #
-# Requires a self-hosted runner with podman and network access
-# (dnf repos + download.thruk.org). GitHub-hosted runners do not provide
-# podman, hence self-hosted.
+# Runs on GitHub-hosted ubuntu-latest (ephemeral VM). podman is installed
+# by the "Install podman" step and used ROOTFUL (sudo podman,
+# PODMAN_SUDO=1): rootless podman on GitHub-hosted runners is unreliable
+# with systemd containers (no cgroup v2 delegation to the runner user,
+# no user dbus session). run-e2e.sh stays rootless-capable for local use
+# (PODMAN_SUDO=0 or auto-detection).
+#
+# Security note (audit finding C-1): this workflow previously ran on a
+# self-hosted runner triggered by pull_request, which let any fork PR
+# execute arbitrary code on a persistent machine (RCE). On GitHub-hosted
+# ephemeral runners the pull_request trigger is kept: nothing persists
+# between runs, no secrets are used and the token is read-only
+# (permissions: contents: read).
 
 name: E2E
 
@@ -23,17 +33,26 @@ permissions:
 jobs:
   e2e:
     name: e2e el9 + thruk
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Check podman
-        run: podman version
+      - name: Install podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman crun zip
+          sudo podman version
+          sudo podman info --format '{{.Host.OCIRuntime.Name}}'
 
       - name: Run the E2E suite
         run: tests/e2e/run-e2e.sh
         env:
           E2E_WORK: /tmp/shinken-e2e
+          PODMAN_SUDO: "1"
+
+      - name: Make logs readable by the runner user
+        if: always()
+        run: sudo chmod -R a+rX /tmp/shinken-e2e 2>/dev/null || true
 
       - name: Upload logs on failure
         if: failure()

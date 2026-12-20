@@ -12,7 +12,10 @@
 # always the ones staged in ./artifacts by run-e2e.sh (never stale
 # baked-in copies). Build the image through run-e2e.sh, which stages
 # ./artifacts first (see README.md).
-FROM almalinux/9-init
+# Fully qualified image name: short names (almalinux/9-init) do not
+# resolve on podman installations without unqualified-search-registries
+# configured (e.g. a fresh podman apt install on Ubuntu CI runners).
+FROM docker.io/almalinux/9-init
 
 # Artifacts staged by run-e2e.sh: rpms/*.rpm + mod-livestatus.zip +
 # mod-logstore-sqlite.zip.
