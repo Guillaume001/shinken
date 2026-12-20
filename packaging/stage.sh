@@ -10,7 +10,7 @@
 #                                        TARGET's system Python, with
 #                                        shinken and its locked
 #                                        dependencies installed into it
-#   <buildroot>/usr/lib/shinken/modules/  module directory (README only,
+#   <buildroot>/var/lib/shinken/modules/  module directory (README only,
 #                                        dummy modules are not shipped)
 #   <buildroot>/usr/lib/shinken/libexec/  plugins shipped with shinken
 #   <buildroot>/usr/bin/shinken-*         symlinks into the venv
@@ -186,8 +186,8 @@ done
 # fixtures: they stay in the source repository (used by the test suite)
 # but are intentionally NOT shipped in the packages. Only a README is
 # installed to tell admins where to drop their own modules.
-mkdir -p "$BUILDROOT$PREFIX/modules" "$BUILDROOT$PREFIX/libexec"
-cat > "$BUILDROOT$PREFIX/modules/README" <<'README_EOF'
+mkdir -p "$BUILDROOT/var/lib/shinken/modules" "$BUILDROOT$PREFIX/libexec"
+cat > "$BUILDROOT/var/lib/shinken/modules/README" <<'README_EOF'
 This directory holds the Shinken modules loaded by the daemons
 (modules_dir in /etc/shinken/shinken.cfg and /etc/shinken/daemons/*.ini).
 
@@ -230,11 +230,12 @@ README_EOF
 install -m 0755 "$SRC/packaging/gen-certs.sh" "$BUILDROOT$PREFIX/gen-certs.sh"
 
 # Main configuration: persistent work dir, pid in /run, logs in /var/log,
-# modules in the package prefix.
+# modules in /var/lib/shinken/modules (same convention as the source
+# etc/shinken.cfg.in and etc/daemons/*.ini.in).
 sed -e 's|^workdir=.*|workdir=/var/lib/shinken|' \
     -e 's|^lock_file=.*|lock_file=/run/shinken/arbiterd.pid|' \
     -e 's|^local_log=.*|local_log=/var/log/shinken/arbiterd.log|' \
-    -e "s|^modules_dir=.*|modules_dir=$PREFIX/modules|" \
+    -e "s|^modules_dir=.*|modules_dir=/var/lib/shinken/modules|" \
     "$BUILDROOT/etc/shinken/shinken.cfg.in" > "$BUILDROOT/etc/shinken/shinken.cfg"
 rm "$BUILDROOT/etc/shinken/shinken.cfg.in"
 
@@ -243,7 +244,7 @@ for ini in "$BUILDROOT/etc/shinken/daemons/"*.ini.in; do
     name=$(basename "$ini" .ini.in)
     sed -e 's|^workdir = .*|workdir = /var/lib/shinken|' \
         -e "s|^pidfile=.*|pidfile=/run/shinken/$name.pid|" \
-        -e "s|^modules_dir=.*|modules_dir=$PREFIX/modules|" \
+        -e "s|^modules_dir=.*|modules_dir=/var/lib/shinken/modules|" \
         "$ini" > "$BUILDROOT/etc/shinken/daemons/$name.ini"
     rm "$ini"
 done

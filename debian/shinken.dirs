@@ -1,1 +1,2 @@
 etc/shinken/daemons
+var/lib/shinken/modules

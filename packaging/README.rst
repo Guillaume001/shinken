@@ -21,7 +21,7 @@ bundles:
   (``uv export --locked`` + ``uv pip sync``): versions are pinned and
   every hash is verified at build time;
 * the configuration in ``/etc/shinken`` (templates rendered for the
-  packaged paths), the modules in ``/usr/lib/shinken/modules`` and the
+  packaged paths), the modules in ``/var/lib/shinken/modules`` and the
   plugins in ``/usr/lib/shinken/libexec``;
 * systemd units (``packaging/systemd/``), a tmpfiles.d snippet creating
   ``/run/shinken``, a logrotate configuration, and the daemon man pages

@@ -159,6 +159,8 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/shinken.conf || :
 %dir /etc/shinken/daemons
 /usr/share/man/man8/shinken-discovery.8.gz
 %dir /var/lib/shinken
+%dir /var/lib/shinken/modules
+/var/lib/shinken/modules/README
 %dir /var/log/shinken
 
 # ---------------------------------------------------------------------------
