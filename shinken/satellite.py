@@ -63,6 +63,8 @@ from shinken.log import logger
 from shinken.util import get_memory, parse_memory_expr, free_memory
 from shinken.serializer import serialize, deserialize, SerializeError
 from shinken.stats import statsmgr
+from shinken.action import has_shell_chaining
+from bottle import abort, request as bottle_request
 from queue import Empty, Queue
 
 
@@ -153,6 +155,11 @@ class IForArbiter(Interface):
     push_host_names.doc = doc
 
 
+class RefusedActionError(Exception):
+    """A pushed action failed the command validation (audit G1
+    follow-up): forged commands are never queued, never executed."""
+
+
 class ISchedulers(Interface):
     """Interface for Schedulers
     If we are passive, they connect to this and send/get actions
@@ -161,8 +168,22 @@ class ISchedulers(Interface):
 
     doc = 'Push new actions to the scheduler (internal)'
     # A Scheduler send me actions to do
-    def push_actions(self, actions, sched_id):
-        self.app.add_actions(actions, int(sched_id))
+    def push_actions(self, params):
+        # The HTTP layer invokes PUT callbacks as callback(params) with
+        # the deserialized body as a SINGLE argument (http_daemon.py
+        # f_wrapper); the payload shape is {'actions': [...],
+        # 'sched_id': N} (scheduler.py push_actions_to_passives_
+        # satellites). The previous signature (self, actions, sched_id)
+        # did not match that invocation and raised TypeError before the
+        # callback: the passive satellite push path was dead.
+        try:
+            self.app.add_actions(params['actions'], int(params['sched_id']),
+                                 refuse_shell_chaining=True)
+        except RefusedActionError as exp:
+            logger.warning(
+                "Refused push_actions from %s: %s",
+                bottle_request.remote_addr, exp)
+            abort(403, 'push_actions refused: %s' % exp)
     push_actions.method = 'PUT'
     push_actions.doc = doc
 
@@ -713,7 +734,32 @@ class Satellite(BaseSatellite):
 
 
     # Add a list of actions to our queues
-    def add_actions(self, lst, sched_id):
+    def add_actions(self, lst, sched_id, refuse_shell_chaining=False):
+        # Strong validation of PUSHED commands (audit G1 follow-up).
+        # A satellite's local configuration only carries connection
+        # parameters ('global' + 'schedulers' from give_satellite_cfg),
+        # NO Command definitions, so exact matching against known
+        # commands is impossible. The arbitrated fallback is to refuse
+        # any pushed action whose command carries shell chaining /
+        # substitution patterns (';', '`', '$(', '&&', '||'): a forged
+        # command is never queued, never executed (the worker runs it
+        # through Popen with shell=True when shellchars are present).
+        # The whole batch is refused atomically (validation pass before
+        # any queueing). The active PULL path (get_checks in
+        # do_get_new_actions) keeps the historical behaviour: it is a
+        # response to a satellite-initiated authenticated request to
+        # its own scheduler, and extending the refusal there is left
+        # for the G2 step-3 whitelist arbitrage.
+        if refuse_shell_chaining:
+            for a in lst:
+                command = getattr(a, 'command', '') or ''
+                if has_shell_chaining(command):
+                    if isinstance(command, (bytes, bytearray)):
+                        command = bytes(command).decode('utf-8', 'replace')
+                    raise RefusedActionError(
+                        'action %s command carries shell chaining '
+                        'patterns: %r' % (getattr(a, 'id', '?'),
+                                           str(command)[:120]))
         for a in lst:
             # First we look if we do not already have it, if so
             # do nothing, we are already working!

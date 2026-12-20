@@ -50,6 +50,33 @@ only_copy_prop = ('id', 'status', 'command', 't_to_go', 'timeout',
 shellchars = ('!', '$', '^', '&', '*', '(', ')', '~', '[', ']',
               '|', '{', '}', ';', '<', '>', '?', '`')
 
+# Shell chaining / substitution patterns. A command line carrying one
+# of these is executed through a shell (Action.execute__ forces
+# shell=True when any shellchar is present), so on the network "push"
+# path (push_actions to passive satellites) a forged action can chain
+# arbitrary commands. Legitimate plugin invocations do not need
+# command chaining.
+SHELL_CHAINING_PATTERNS = (';', '`', '$(', '&&', '||')
+
+
+def has_shell_chaining(command):
+    """Return True if a command line carries shell chaining or
+    substitution patterns (';', backticks, '$(', '&&', '||').
+
+    Used to validate actions pushed over the network to passive
+    satellites (push_actions, audit G1 follow-up): a satellite's local
+    configuration carries no Command definitions, so exact matching
+    against known commands is impossible; refusing chaining patterns
+    is the strongest control that does not break legitimate plugin
+    invocations. Accepts str and bytes (pickle restores __dict__
+    directly, a forged payload can carry bytes).
+    """
+    if isinstance(command, (bytes, bytearray)):
+        command = bytes(command).decode('utf-8', 'replace')
+    if not isinstance(command, str):
+        return False
+    return any(pattern in command for pattern in SHELL_CHAINING_PATTERNS)
+
 
 # Try to read a fd in a non blocking mode
 def no_block_read(output):

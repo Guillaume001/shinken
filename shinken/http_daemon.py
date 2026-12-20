@@ -112,6 +112,7 @@ from shinken.stats import statsmgr
 from shinken.serializer import deserialize
 from shinken.misc import sharedsecret
 from shinken.safepickle import PICKLE_SAFE_REDUCED
+from shinken.action import has_shell_chaining
 
 # Let's load bottle! :)
 import bottle
@@ -494,10 +495,9 @@ def scan_executable_content(payload, _depth=0):
         command = getattr(payload, 'command', '') or ''
         if isinstance(command, (str, bytes, bytearray)) and command.strip():
             result['actions'] += 1
-            if isinstance(command, (bytes, bytearray)):
-                command = bytes(command).decode('utf-8', 'replace')
-            if any(pattern in command
-                   for pattern in (';', '`', '$(', '&&', '||')):
+            if has_shell_chaining(command):
+                if isinstance(command, (bytes, bytearray)):
+                    command = bytes(command).decode('utf-8', 'replace')
                 result['suspicious_actions'].append(command[:120])
         return result
     if my_type == 'module':
