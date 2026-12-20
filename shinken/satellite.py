@@ -328,7 +328,8 @@ class Satellite(BaseSatellite):
 
         try:
             sch_con = sched['con'] = HTTPClient(
-                uri=uri, strong_ssl=sched['hard_ssl_name_check'],
+                uri=uri, verify_ssl=sched.get('tls_verify', True),
+                ca_cert=sched.get('ca_cert', ''),
                 timeout=timeout, data_timeout=data_timeout,
                 token=getattr(self, 'auth_token', None))
         except HTTPException as exp:

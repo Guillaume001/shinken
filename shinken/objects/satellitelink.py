@@ -60,6 +60,12 @@ class SatelliteLink(Item):
         'satellitemap':       DictProp(default={}, elts_prop=AddrProp, to_send=True, override=True),
         'use_ssl':             BoolProp(default=False, fill_brok=['full_status']),
         'hard_ssl_name_check': BoolProp(default=True, fill_brok=['full_status']),
+        # Client-side TLS verification (security hardening): ON by default.
+        # tls_verify=0 is the explicit opt-out for self-signed certificate
+        # deployments (migration escape hatch, logged WARNING client-side).
+        'tls_verify':          BoolProp(default=True, fill_brok=['full_status']),
+        'ca_cert':             StringProp(default='/etc/shinken/certs/ca.pem',
+                                         fill_brok=['full_status']),
         'passive':             BoolProp(default=False, fill_brok=['full_status'], to_send=True),
     })
 
@@ -100,7 +106,9 @@ class SatelliteLink(Item):
                   but for creating connections, we need the have the satellitemap of the Arbiter
         """
         self.arb_satmap = {'address': self.address, 'port': self.port, 'use_ssl': self.use_ssl,
-                           'hard_ssl_name_check': self.hard_ssl_name_check}
+                           'hard_ssl_name_check': self.hard_ssl_name_check,
+                           'tls_verify': self.tls_verify,
+                           'ca_cert': self.ca_cert}
         self.arb_satmap.update(satellitemap)
 
 
@@ -111,7 +119,8 @@ class SatelliteLink(Item):
             timeout=self.timeout,
             data_timeout=self.data_timeout,
             use_ssl=self.use_ssl,
-            strong_ssl=self.hard_ssl_name_check
+            verify_ssl=self.arb_satmap.get('tls_verify', True),
+            ca_cert=self.arb_satmap.get('ca_cert', '')
         )
         self.uri = self.con.uri
 
@@ -460,6 +469,8 @@ class SatelliteLink(Item):
                 'address': self.address,
                 'use_ssl': self.use_ssl,
                 'hard_ssl_name_check': self.hard_ssl_name_check,
+                'tls_verify': self.tls_verify,
+                'ca_cert': self.ca_cert,
                 'name': self.get_name(),
                 'instance_id': self.id,
                 'active': True,

@@ -218,6 +218,7 @@ class TestConfig(PropertiesTester, ShinkenTest):
         ('ca_cert', '/etc/shinken/certs/ca.pem'),
         ('server_cert', '/etc/shinken/certs/server.cert'),
         ('hard_ssl_name_check', False),
+        ('tls_verify', True),
         ('http_backend', 'auto'),
         ('shared_secret_file', ''),
         ('http_allow_unauthenticated', False),

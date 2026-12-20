@@ -603,8 +603,19 @@ class Config(Item):
                      class_inherit=[(SchedulerLink, None), (ReactionnerLink, None),
                                     (BrokerLink, None), (PollerLink, None),
                                     (ReceiverLink, None),  (ArbiterLink, None)]),
+        # Client-side TLS certificate verification: ON by default (security
+        # hardening). tls_verify=0 is the explicit opt-out for self-signed
+        # certificate deployments (migration escape hatch).
+        'tls_verify':
+            BoolProp(default=True,
+                     class_inherit=[(SchedulerLink, None), (ReactionnerLink, None),
+                                    (BrokerLink, None), (PollerLink, None),
+                                    (ReceiverLink, None),  (ArbiterLink, None)]),
         'ca_cert':
-            StringProp(default='/etc/shinken/certs/ca.pem'),
+            StringProp(default='/etc/shinken/certs/ca.pem',
+                       class_inherit=[(SchedulerLink, None), (ReactionnerLink, None),
+                                      (BrokerLink, None), (PollerLink, None),
+                                      (ReceiverLink, None),  (ArbiterLink, None)]),
 
         'server_cert':
             StringProp(default='/etc/shinken/certs/server.cert'),

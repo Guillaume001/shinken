@@ -233,7 +233,8 @@ class Broker(BaseSatellite):
         uri = links[id]['uri']
         try:
             con = links[id]['con'] = HTTPClient(uri=uri,
-                                                strong_ssl=links[id]['hard_ssl_name_check'],
+                                                verify_ssl=links[id].get('tls_verify', True),
+                                                ca_cert=links[id].get('ca_cert', ''),
                                                 timeout=timeout, data_timeout=data_timeout,
                                                 token=getattr(self, 'auth_token', None))
         except HTTPException as exp:

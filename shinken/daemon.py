@@ -250,6 +250,10 @@ class Daemon(object):
         'use_local_log': BoolProp(default=True),
         'log_level':     LogLevelProp(default='WARNING'),
         'hard_ssl_name_check':    BoolProp(default=False),
+        # Client-side TLS certificate verification: ON by default (security
+        # hardening). Set tls_verify=0 only as a temporary migration escape
+        # hatch for self-signed certificate deployments (logged WARNING).
+        'tls_verify':             BoolProp(default=True),
         'idontcareaboutsecurity': BoolProp(default=False),
         'daemon_enabled': BoolProp(default=True),
         'graceful_enabled': BoolProp(default=False),

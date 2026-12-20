@@ -802,7 +802,9 @@ class Scheduler(object):
 
         uri = links[id]['uri']
         try:
-            links[id]['con'] = HTTPClient(uri=uri, strong_ssl=links[id]['hard_ssl_name_check'])
+            links[id]['con'] = HTTPClient(
+                uri=uri, verify_ssl=links[id].get('tls_verify', True),
+                ca_cert=links[id].get('ca_cert', ''))
             con = links[id]['con']
         except HTTPException as exp:
             logger.warning(

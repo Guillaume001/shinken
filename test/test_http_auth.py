@@ -392,14 +392,16 @@ class TestHTTPClientTokenHeader(unittest.TestCase):
         client = HTTPClient(address='127.0.0.1', port=1, token='')
         self.assertIn('requests:', client.session.headers.get('User-Agent'))
 
-    def test_ssl_verify_disabled_unless_strong_ssl(self):
-        # Documented default: no certificate verification unless strong_ssl
-        # (previous pycurl VERIFYPEER=0/VERIFYHOST=0 behavior).
-        client = HTTPClient(address='127.0.0.1', port=1, token='')
-        self.assertFalse(client.session.verify)
-        strong = HTTPClient(address='127.0.0.1', port=1, token='',
-                            strong_ssl=True)
-        self.assertTrue(strong.session.verify)
+    def test_ssl_verify_on_by_default(self):
+        # Security hardening: certificate verification is ON by default
+        # (previous pycurl VERIFYPEER=0/VERIFYHOST=0 behavior is gone).
+        client = HTTPClient(address='127.0.0.1', port=1, use_ssl=True, token='')
+        self.assertTrue(client.session.verify)
+        # Explicit opt-out: verify_ssl=False (config tls_verify=0) is the
+        # documented migration escape hatch for self-signed certificates.
+        opted_out = HTTPClient(address='127.0.0.1', port=1, use_ssl=True,
+                               verify_ssl=False, token='')
+        self.assertFalse(opted_out.session.verify)
 
     def test_timeouts_tuple(self):
         client = HTTPClient(address='127.0.0.1', port=1, token='',

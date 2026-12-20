@@ -123,11 +123,17 @@ daemon_enabled=1
 
 #-- Security using SSL --
 use_ssl=0
-# WARNING : Put full paths for certs
+# WARNING : Put full paths for certs. Certificates are generated at package
+# install time by packaging/gen-certs.sh into /etc/shinken/certs.
 ca_cert=/etc/shinken/certs/ca.pem
 server_cert=/etc/shinken/certs/server.cert
 server_key=/etc/shinken/certs/server.key
 hard_ssl_name_check=0
+# Client-side TLS certificate verification: ON by default (security
+# hardening). Inter-daemon HTTPS is TLS 1.3 only. Set tls_verify=0 ONLY as
+# a temporary migration escape hatch for self-signed certificate
+# deployments (a WARNING is logged at each client creation).
+tls_verify=1
 
 # If cherrypy3 is not available, it will fail back to swsgiref
 http_backend=auto
