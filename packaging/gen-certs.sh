@@ -140,18 +140,42 @@ gen_server_csr() {
 }
 
 # Local CA (self-signed, 10 years).
+# Hostname used in the certificate subject CN and SAN. The X.509
+# commonName is limited to 64 characters (ub-common-name): a long FQDN
+# (observed on cloud CI runners) makes `openssl req -subj "/CN=..."`
+# fail with "string too long: maxsize=64". The RSA fallback uses the
+# same -subj and fails identically, and the script exits 0 by design
+# ("never fail an install"), which used to leave NO server certificate
+# at all, silently. Fall back to the short hostname (the kernel
+# guarantees HOST_NAME_MAX = 64) and then to "localhost".
 HOSTNAME=$(hostname -f 2>/dev/null || hostname 2>/dev/null || echo localhost)
+if [ "${#HOSTNAME}" -gt 64 ]; then
+    SHORT_HOSTNAME=$(hostname 2>/dev/null || echo localhost)
+    if [ -n "$SHORT_HOSTNAME" ] && [ "${#SHORT_HOSTNAME}" -le 64 ]; then
+        log "FQDN '$HOSTNAME' exceeds the 64-character CN limit, using short hostname '$SHORT_HOSTNAME' in the certificate"
+        HOSTNAME=$SHORT_HOSTNAME
+    else
+        log "hostname exceeds the 64-character CN limit, using 'localhost' in the certificate"
+        HOSTNAME=localhost
+    fi
+fi
 if ! gen_selfsigned_ca "$KEYGEN"; then
     log "CA key generation with '$KEYGEN' failed, falling back to rsa:3072"
     KEYGEN="rsa:3072"
-    gen_selfsigned_ca "$KEYGEN" || exit 0
+    if ! gen_selfsigned_ca "$KEYGEN"; then
+        log "ERROR: CA generation failed even with rsa:3072 -- no certificate generated"
+        exit 0
+    fi
 fi
 
 # Server key and certificate signing request.
 if ! gen_server_csr "$KEYGEN"; then
     log "server key generation with '$KEYGEN' failed, falling back to rsa:3072"
     KEYGEN="rsa:3072"
-    gen_server_csr "$KEYGEN" || exit 0
+    if ! gen_server_csr "$KEYGEN"; then
+        log "ERROR: server key generation failed even with rsa:3072 -- no server certificate generated"
+        exit 0
+    fi
 fi
 
 # Sign the server certificate with the local CA.
@@ -170,13 +194,16 @@ subjectKeyIdentifier=hash
 authorityKeyIdentifier=keyid,issuer
 subjectAltName=DNS:localhost,DNS:$HOSTNAME,IP:127.0.0.1
 EOF
-openssl x509 -req -days 3650 \
+if ! openssl x509 -req -days 3650 \
     -in "$CERTS_DIR/server-req.pem" \
     -CA "$CERTS_DIR/ca.pem" \
     -CAkey "$CERTS_DIR/private/cakey.pem" \
     -CAcreateserial \
     -extfile "$EXTFILE" -extensions server_ext \
-    -out "$CERTS_DIR/server.cert" 2>/dev/null || exit 0
+    -out "$CERTS_DIR/server.cert" 2>/dev/null; then
+    log "ERROR: server certificate signing failed -- no server certificate generated"
+    exit 0
+fi
 
 rm -f "$CERTS_DIR/server-req.pem" "$EXTFILE"
 

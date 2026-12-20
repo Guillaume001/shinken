@@ -49,7 +49,7 @@ def free_port():
     return port
 
 
-def generate_certs(dest_dir, algo='auto'):
+def generate_certs(dest_dir, algo='auto', extra_env=None):
     """Run packaging/gen-certs.sh with CERTS_DIR redirected to dest_dir."""
     os.makedirs(dest_dir, exist_ok=True)
     script = os.path.join(dest_dir, 'gen-certs.sh')
@@ -61,6 +61,8 @@ def generate_certs(dest_dir, algo='auto'):
         f.write(content)
     env = dict(os.environ)
     env['GEN_CERTS_ALGO'] = algo
+    if extra_env:
+        env.update(extra_env)
     proc = subprocess.run(['sh', script], env=env,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           timeout=120)
@@ -194,12 +196,22 @@ class TestGenCertsAlgorithms(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
-    def gen(self, algo):
+    def gen(self, algo, extra_env=None):
         dest = os.path.join(self.tmpdir, 'certs-%s' % algo)
-        proc = generate_certs(dest, algo=algo)
+        proc = generate_certs(dest, algo=algo, extra_env=extra_env)
         self.assertEqual(0, proc.returncode,
                          'gen-certs.sh failed: %s' % proc.stderr.decode()[-300:])
-        return os.path.join(dest, 'server.cert')
+        cert = os.path.join(dest, 'server.cert')
+        # gen-certs.sh exits 0 by design even when generation failed
+        # (install must not fail): always check the certificate exists and
+        # show the script stderr + produced files otherwise, so a CI
+        # failure carries the root cause instead of a cryptic empty algo.
+        self.assertTrue(
+            os.path.exists(cert),
+            'gen-certs.sh exited 0 but generated no server.cert; '
+            'stderr: %s; files in %s: %s'
+            % (proc.stderr.decode()[-500:], dest, sorted(os.listdir(dest))))
+        return cert
 
     def test_auto_generates_ec_certificate(self):
         cert = self.gen('auto')
@@ -236,6 +248,50 @@ class TestGenCertsAlgorithms(unittest.TestCase):
         self.assertEqual(0, proc.returncode)
         with open(cert, 'rb') as f:
             self.assertEqual(before, f.read())
+
+    def test_long_fqdn_still_generates_a_certificate(self):
+        """Regression test: a FQDN longer than 64 characters must not
+        silently abort certificate generation.
+
+        The X.509 commonName is limited to 64 characters (ub-common-name).
+        gen-certs.sh used to put the raw `hostname -f` FQDN in the CSR
+        subject ("-subj /CN=$HOSTNAME"): on hosts with a long FQDN (cloud
+        CI runners) openssl req failed with "string too long: maxsize=64",
+        the rsa:3072 fallback failed identically (same -subj) and the
+        script exited 0 by design, leaving NO server certificate -- which
+        made TestGenCertsAlgorithms fail with a cryptic empty algorithm
+        on GitHub Actions runners. The script now falls back to the short
+        hostname (kernel HOST_NAME_MAX = 64) for the certificate CN/SAN.
+        """
+        fakebin = os.path.join(self.tmpdir, 'fakebin')
+        os.makedirs(fakebin)
+        long_fqdn = ('runnervm-abcdef0123456789abcdef0123456789'
+                     'abcdef0123456789.internal.cloudapp.net')
+        self.assertGreater(len(long_fqdn), 64)
+        fake_hostname = os.path.join(fakebin, 'hostname')
+        with open(fake_hostname, 'w') as f:
+            f.write('#!/bin/sh\n'
+                    'if [ "$1" = "-f" ]; then\n'
+                    '    echo "%s"\n'
+                    'else\n'
+                    '    echo "runnervm"\n'
+                    'fi\n' % long_fqdn)
+        os.chmod(fake_hostname, 0o755)
+        env = {'PATH': fakebin + os.pathsep + os.environ.get('PATH', '')}
+        cert = self.gen('auto', extra_env=env)
+        algo = cert_public_key_algo(cert)
+        self.assertIn('ecPublicKey', algo)
+        # The certificate subject CN must respect the 64-character limit.
+        # RFC2253 nameopt gives a stable "subject=CN=<value>" format on
+        # every OpenSSL version (the oneline format inserts spaces around
+        # '=' on OpenSSL 3.0).
+        out = subprocess.run(['openssl', 'x509', '-in', cert, '-noout',
+                              '-subject', '-nameopt', 'RFC2253'],
+                             stdout=subprocess.PIPE, timeout=30).stdout.decode()
+        cn = [l for l in out.splitlines() if l.startswith('subject=')]
+        self.assertTrue(cn, 'no subject found in %r' % out)
+        value = cn[0].split('CN=', 1)[1].strip()
+        self.assertLessEqual(len(value), 64)
 
 
 if __name__ == '__main__':
