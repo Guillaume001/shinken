@@ -34,7 +34,7 @@ import sys
 
 from shinken.scheduler import Scheduler
 from shinken.macroresolver import MacroResolver
-from shinken.external_command import ExternalCommandManager
+from shinken.external_command import ExternalCommandManager, stamp_network_origin
 from shinken.daemon import Daemon
 from shinken.property import PathProp, IntegerProp
 from shinken.log import logger
@@ -191,6 +191,14 @@ class IForArbiter(IArb):
     # arbiter is sending us a external command.
     # it can send us global command, or specific ones
     def run_external_commands(self, cmds):
+        # Audit F1d: this endpoint is a NETWORK boundary -- stamp the
+        # origin server-side at reception, overwriting any from_network
+        # value carried by the deserialized payload (never trust the
+        # client). Endpoint inventory: this is the ONLY network endpoint
+        # receiving ExternalCommand objects (fed by the arbiter
+        # SchedulerLink.run_external_commands PUT; the receiver forwards
+        # raw cmd_line strings, see stamp_network_origin docstring).
+        stamp_network_origin(cmds)
         self.app.sched.run_external_commands(cmds)
     run_external_commands.method = 'PUT'
 

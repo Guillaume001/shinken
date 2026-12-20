@@ -60,6 +60,37 @@ class ExternalCommand(object):
         self.from_network = False
 
 
+def stamp_network_origin(payload, _depth=0):
+    """Mark every ExternalCommand found in a NETWORK-RECEIVED payload as
+    from_network=True, OVERWRITING any value carried by the payload
+    (audit F1d: the origin marker must be set by the receiving endpoint
+    itself, never trusted from the client -- a forged client could
+    otherwise send from_network=False and sail through as « internal »).
+
+    Recurses into lists/tuples/dicts (bounded depth) so nested payload
+    shapes are covered. Plain strings cannot carry the marker: callers
+    that wrap raw command strings into ExternalCommand later keep the
+    historical internal treatment (documented residual: the receiver ->
+    scheduler hop forwards cmd_line strings whose author identity is
+    lost; authorization was already enforced upstream at the receiver's
+    own resolve_command).
+
+    Local core-generated commands never transit through a network
+    endpoint, so they keep from_network=False and their internal pass.
+    """
+    if _depth > 4:
+        return
+    if isinstance(payload, ExternalCommand):
+        payload.from_network = True
+        return
+    if isinstance(payload, dict):
+        for value in payload.values():
+            stamp_network_origin(value, _depth + 1)
+    elif isinstance(payload, (list, tuple)):
+        for item in payload:
+            stamp_network_origin(item, _depth + 1)
+
+
 """ TODO: Add some comment about this class for the doc"""
 class ExternalCommandManager(object):
 
