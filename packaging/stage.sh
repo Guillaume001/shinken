@@ -119,6 +119,13 @@ fi
 
 # --- 1. build the wheel ------------------------------------------------------
 
+# Remove residual build/ and dist/ trees from the source directory
+# BEFORE building: setuptools reuses a stale build/lib tree, so files
+# from a previous build (e.g. the removed shinken/webui dead code,
+# audit finding C-2) would silently end up in the wheel even though
+# they are no longer part of the package discovery.
+rm -rf "$SRC/build" "$SRC/dist"
+
 echo "stage.sh: building wheel"
 (cd "$SRC" && uv build --wheel --out-dir "$WORK/dist" >/dev/null)
 

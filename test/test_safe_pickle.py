@@ -75,53 +75,43 @@ class TestSafePickle(ShinkenTest):
         self.assertFalse(should_not_change)
 
 
-    # Thanks to security team @Dailymotion, we did have a RCE that ook like a return into libc
-    # exploit: they are using the bottle._load code (that blindly __import__) so the injected
-    # code will finally be executed. And as it's shinken.webui.bottle, it's ok with the
-    # safe_pickle filter. Smart ^^
+    # Thanks to security team @Dailymotion, we did have a RCE that looked like a return into libc
+    # exploit: they used the bottle._load code (that blindly __import__) so the injected
+    # code was finally executed. The gadget lived in shinken.webui.bottlewebui -- dead
+    # code packaged by accident (audit finding C-2) -- and has been REMOVED. The
+    # historical payload must now be refused by SafeUnpickler (unknown module) and the
+    # gadget module must not even exist anymore.
     def test_safe_pickle_exploit_rce(self):
-        # Bottle shoult not be embedded anymore
-        try:
-            import shinken.webui.bottlewebui
-        except ImportError:
-            return
+        # The dead webui code is gone (audit C-2): the gadget module must
+        # not be importable anymore.
+        import importlib
+        self.assertRaises(ImportError, importlib.import_module,
+                          'shinken.webui.bottlewebui')
 
-        ###### Phase 1: can be exploited
         # Arrange
         rce_path = '/rce_exploited'
         if rce_path in sys.path:
             sys.path.remove(rce_path)
 
+        # The historical RCE payload (bottle._load blindly __import__'s the
+        # given module).
         payload = """cshinken.webui.bottlewebui
 _load
 (S'sys:path.append("%s")'
 tR.""" % rce_path
         payload = payload.encode("utf-8")
 
-        # Act
-        print("Now loading payload")
-        pickle.loads(payload)
-
-        # Assert
-        self.assertTrue(rce_path in sys.path)
-
-        ##### Phase 2: no more exploitable by calling the good one
-        # Arrange
-        sys.path.remove(rce_path)
-
+        # Act: the safe unpickler must refuse it (module not whitelisted).
         def launch_safe_pickle():
             SafeUnpickler(io.BytesIO(payload)).load()
 
-        # Act
         self.assertRaises(ValueError, launch_safe_pickle)
 
-        # Assert
+        # Assert: nothing was executed.
         self.assertTrue(rce_path not in sys.path)
 
-    # Thanks to security team @Dailymotion, we did have a RCE that ook like a return into libc
-    # exploit: they are using the bottle._load code (that blindly __import__) so the injected
-    # code will finally be executed. And as it's shinken.webui.bottle, it's ok with the
-    # safe_pickle filter. Smart ^^
+    # Whitelisted classes must still load through the safe unpickler
+    # (no over-blocking after the webui removal, audit C-2).
     def test_safe_pickle_exploit_rce_can_load(self):
         ###### Phase 1: can be exploited
         # Arrange

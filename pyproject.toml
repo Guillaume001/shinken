@@ -106,11 +106,6 @@ script-files = [
 # site-packages by the wheel.
 include = ["shinken*"]
 namespaces = false
-exclude = [
-    "shinken.webui",
-    "shinken.webui.bottlecole",
-    "shinken.webui.bottlewebui",
-]
 
 [tool.setuptools.package-data]
 "*" = ["*.py", "modules/*.py", "modules/*/*.py"]
