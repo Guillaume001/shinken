@@ -8,8 +8,8 @@
 # Steps:
 #   1. build the 7 shinken RPMs in an almalinux:9 container
 #      (same recipe as the CI rpm job)
-#   2. build the module zips from modules/mod-livestatus and
-#      modules/mod-logstore-sqlite
+#   2. clone the module sources from their GitHub repositories
+#      (python3 branch) and build the module zips
 #   3. stage everything into tests/e2e/artifacts/
 #   4. build the e2e image (tests/e2e/Containerfile, almalinux/9-init)
 #   5. start the container with systemd, run setup.sh then run-tests.sh
@@ -32,6 +32,16 @@
 #                     into $WORK: the script sudo-rm/chmods them so re-runs
 #                     and log collection (CI upload-artifact runs as the
 #                     runner user) keep working.
+#   MOD_LIVESTATUS_REPO      module source repository
+#                             (default https://github.com/Guillaume001/mod-livestatus)
+#   MOD_LOGSTORE_SQLITE_REPO module source repository
+#                             (default https://github.com/Guillaume001/mod-logstore-sqlite)
+#   MODULES_REF              branch/tag to clone for both modules
+#                             (default python3)
+#                             The modules are cloned from GitHub so the e2e
+#                             stack tests exactly what is published; point
+#                             these at a local path or another ref to test
+#                             unpushed work. Requires git on the host.
 set -euo pipefail
 
 E2E_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -39,6 +49,9 @@ REPO=$(cd "$E2E_DIR/../.." && pwd)
 WORK="${E2E_WORK:-/tmp/shinken-e2e}"
 IMAGE="${E2E_IMAGE:-shinken-e2e:el9}"
 CONTAINER="${E2E_CONTAINER:-shinken-e2e-run}"
+MOD_LIVESTATUS_REPO="${MOD_LIVESTATUS_REPO:-https://github.com/Guillaume001/mod-livestatus}"
+MOD_LOGSTORE_SQLITE_REPO="${MOD_LOGSTORE_SQLITE_REPO:-https://github.com/Guillaume001/mod-logstore-sqlite}"
+MODULES_REF="${MODULES_REF:-python3}"
 
 log() { echo "[run-e2e] $*"; }
 
@@ -109,12 +122,20 @@ EOF
 fi
 
 # ---------------------------------------------------------- 2. module zips
-log "building module zips"
-rm -rf "$WORK/zips" && mkdir -p "$WORK/zips"
-for m in mod-livestatus mod-logstore-sqlite; do
-    (cd "$REPO/modules/$m" && zip -qr "$WORK/zips/$m.zip" . \
-        -x "*.git*" "*/__pycache__/*" "test/*" "doc/*" ".travis.yml" "requirements*")
-done
+# The module sources are cloned from their GitHub repositories (see
+# MOD_*_REPO / MODULES_REF above) so the e2e stack tests exactly what is
+# published, instead of the local modules/ copies of the core checkout.
+log "cloning module sources (ref: $MODULES_REF)"
+rm -rf "$WORK/zips" "$WORK/modules" && mkdir -p "$WORK/zips" "$WORK/modules"
+clone_module () {
+    local name="$1" repo="$2"
+    log "cloning $name from $repo (ref $MODULES_REF)"
+    git clone --depth 1 --branch "$MODULES_REF" "$repo" "$WORK/modules/$name"
+    (cd "$WORK/modules/$name" && zip -qr "$WORK/zips/$name.zip" . \
+        -x ".git/*" "*.git*" "*/__pycache__/*" "test/*" "doc/*" ".travis.yml" "requirements*")
+}
+clone_module mod-livestatus "$MOD_LIVESTATUS_REPO"
+clone_module mod-logstore-sqlite "$MOD_LOGSTORE_SQLITE_REPO"
 
 # ---------------------------------------------------------- 3. stage artifacts
 log "staging artifacts into $E2E_DIR/artifacts"

@@ -17,7 +17,7 @@ log flood and error checks.
 | `setup.sh` | runs **inside** the container: repos (EPEL+CRB), RPM install, E2E config, module install via CLI, Thruk + Apache httpd install, `systemctl enable/start` of all units |
 | `run-tests.sh` | runs **inside** the container: all assertions incl. `systemctl is-active`/`is-enabled` and a stop/start cycle, exit code = result |
 | `lql.py` | tiny LQL client (raw TCP 50000, query on stdin) used by the tests |
-| `run-e2e.sh` | runs **on the host**: builds RPMs + module zips, stages `artifacts/`, builds the image, starts the container with `--systemd=always`, runs setup + tests via `podman exec`, collects logs |
+| `run-e2e.sh` | runs **on the host**: builds RPMs, clones the module sources from their GitHub repositories (`MOD_LIVESTATUS_REPO` / `MOD_LOGSTORE_SQLITE_REPO`, branch `MODULES_REF`, default `python3`) and zips them, stages `artifacts/`, builds the image, starts the container with `--systemd=always`, runs setup + tests via `podman exec`, collects logs |
 | `conf/` | example hosts/services/commands dropped into `/etc/shinken/` by `setup.sh` |
 
 ## Run it
@@ -30,8 +30,9 @@ tests/e2e/run-e2e.sh
 E2E_SKIP_RPM_BUILD=1 tests/e2e/run-e2e.sh
 ```
 
-Requirements on the host: `podman`, `zip`, network access (dnf repos +
-download.thruk.org). Logs are collected in `${E2E_WORK:-/tmp/shinken-e2e}/logs`
+Requirements on the host: `podman`, `zip`, `git`, network access (dnf repos +
+download.thruk.org + the module GitHub repositories). Logs are collected in
+`${E2E_WORK:-/tmp/shinken-e2e}/logs`
 (even on failure) and uploaded as a CI artifact.
 
 `run-e2e.sh` invokes podman rootless by default (dev machine). On CI
